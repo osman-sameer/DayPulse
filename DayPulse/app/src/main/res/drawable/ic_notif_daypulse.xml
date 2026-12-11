@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Crisp Monochrome Chat-Pulse Status Bar Notification Icon -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M5,3 L19,3 C20.66,3 22,4.34 22,6 L22,14.5 C22,16.16 20.66,17.5 19,17.5 L9.5,17.5 L4,21.5 L5.2,17.2 C3.36,16.65 2,15.0 2,13 L2,6 C2,4.34 3.34,3 5,3 Z M5.5,10.2 L8.3,10.2 L10.0,6.6 L12.5,12.8 L14.7,8.7 L16.2,10.5 L18.9,7.0 L20.2,8.1 L16.3,13.1 L14.8,11.3 L12.3,15.8 L9.9,10.0 L9.2,11.8 L5.5,11.8 Z" />
+</vector>

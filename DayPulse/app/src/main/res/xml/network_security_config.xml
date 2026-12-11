@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allows connecting to user's self-hosted PC relay on LAN/Tailscale (http://192.168.x.x or http://100.x.x.x)
+         as well as HTTPS Cloudflare Tunnel URLs. All DayPulse chat payloads remain E2EE encrypted in-app. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -1,0 +1,467 @@
+<!doctype html>
+<!-- DayPulse | Primary Developer: Osman Sameer Mohammed (@osman-sameer) | https://github.com/osman-sameer/DayPulse -->
+<html lang="en">
+<head>
+  <meta name="author" content="Osman Sameer Mohammed (@osman-sameer)" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DayPulse Server — Admin &amp; Performance Console</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --card2: #1e293b;
+      --border: #1f2937;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #ef4444;
+      --violet: #8b5cf6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 22px; color: #fff; display: flex; align-items: center; gap: 10px; }
+    .sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.35);
+    }
+    .badge.warn { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.35); }
+    .badge.danger { background: rgba(239,68,68,0.18); color: #f87171; border-color: rgba(239,68,68,0.4); }
+    .grid-kpi {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 13px 15px;
+    }
+    .kpi .val { font-size: 23px; font-weight: 800; color: #fff; line-height: 1.15; }
+    .kpi .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .kpi .subv { font-size: 11px; color: #38bdf8; margin-top: 3px; }
+    .grid-2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; margin-bottom: 16px; }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px 18px; margin-bottom: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px; font-size: 15px; color: #93c5fd;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    code {
+      background: var(--card2); padding: 3px 8px; border-radius: 6px;
+      color: #38bdf8; font-size: 13px;
+    }
+    .btn {
+      border: 1px solid transparent; border-radius: 9px; padding: 7px 12px;
+      font-size: 12.5px; font-weight: 700; cursor: pointer;
+      background: var(--card2); color: var(--text);
+    }
+    .btn:hover { filter: brightness(1.12); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-emerald { background: var(--emerald); color: #052e16; }
+    .btn-amber { background: rgba(245,158,11,0.18); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
+    .btn-danger { background: rgba(239,68,68,0.18); color: #f87171; border-color: rgba(239,68,68,0.4); }
+    .btn-sm { padding: 4px 9px; font-size: 11.5px; border-radius: 7px; }
+    .input {
+      background: var(--card2); border: 1px solid #334155; color: #fff;
+      border-radius: 9px; padding: 7px 10px; font-size: 13px; outline: none;
+    }
+    .input:focus { border-color: var(--primary); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: middle; }
+    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .pill { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .pill.on { background: rgba(16,185,129,0.18); color: #34d399; }
+    .pill.off { background: var(--card2); color: var(--muted); }
+    .pill.ban { background: rgba(239,68,68,0.2); color: #f87171; }
+    .chart-box {
+      background: #0d1526; border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; height: 150px;
+    }
+    .log-list {
+      max-height: 240px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px; background: #090f1d; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+    }
+    .log-row { padding: 4px 0; border-bottom: 1px solid rgba(31,41,55,0.6); display: flex; gap: 8px; }
+    .log-row:last-child { border-bottom: none; }
+    .lvl { font-weight: 800; min-width: 66px; }
+    .lvl.admin { color: #a78bfa; }
+    .lvl.security { color: #f87171; }
+    .lvl.warn { color: #fbbf24; }
+    .lvl.info { color: #38bdf8; }
+    .metric-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .metric-tile { background: var(--card2); border-radius: 10px; padding: 10px 12px; }
+    .metric-tile strong { display: block; font-size: 16px; color: #fff; }
+    .metric-tile span { font-size: 11.5px; color: var(--muted); }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #1e293b; color: #fff;
+      border: 1px solid #38bdf8; padding: 10px 16px; border-radius: 10px; font-size: 13px;
+      font-weight: 600; box-shadow: 0 10px 28px rgba(0,0,0,0.45); display: none; z-index: 99;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>DayPulse Admin &amp; Performance Console <span class="badge" id="live-badge">● LIVE (3s)</span></h1>
+        <div class="sub">Localhost-only zero-knowledge server monitor &bull; Kick/Ban users, rotate passcodes &amp; inspect live telemetry</div>
+      </div>
+      <div class="row">
+        <a href="/app" target="_blank" class="btn btn-primary" style="text-decoration:none;">Open Web App ↗</a>
+        <button class="btn" id="btn-pause-live">Pause Auto-Refresh</button>
+        <button class="btn" id="btn-refresh">↻ Refresh</button>
+      </div>
+    </div>
+
+    <div class="grid-kpi" id="kpi-strip"></div>
+
+    <div class="grid-2">
+      <div class="card" style="margin-bottom:0;">
+        <h2>
+          <span>Live Performance &amp; Throughput</span>
+          <span class="sub" id="chart-meta">Rolling 5-minute window</span>
+        </h2>
+        <div class="chart-box" id="chart-box"></div>
+        <div class="metric-grid" style="margin-top:10px;" id="perf-tiles"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:0;">
+        <h2>
+          <span>Access Control &amp; Security Watch</span>
+          <span class="badge" id="sec-badge">Healthy</span>
+        </h2>
+        <div style="margin-bottom:10px;font-size:13px;">
+          Active Server Passcode: <code id="passcode-val" style="font-size:15px;font-weight:800;color:#fbbf24;">...</code>
+          <button class="btn btn-sm" id="btn-copy-pass" style="margin-left:6px;">Copy</button>
+        </div>
+        <div class="row" style="margin-bottom:10px;">
+          <input class="input" id="custom-pass" placeholder="Custom passcode (optional)" style="flex:1;min-width:140px;" />
+          <button class="btn btn-amber btn-sm" id="btn-rotate-pass">Rotate Passcode</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:12px;cursor:pointer;">
+          <input type="checkbox" id="chk-kick-on-rotate" checked />
+          Disconnect all active sessions when rotating passcode
+        </label>
+        <div class="metric-grid" id="sec-tiles"></div>
+        <div style="margin-top:12px;font-size:12px;color:var(--muted);line-height:1.7;" id="net-urls"></div>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn btn-sm" id="btn-purge-media">🧹 Clean Orphan Media</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Registered Accounts &amp; Live Connections (<span id="user-count">0</span>)</span>
+        <span class="sub">Kick drops active SSE &amp; call immediately &bull; Ban blocks reconnect &amp; hides from @Find</span>
+      </h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Connect Code</th>
+              <th>Status</th>
+              <th>Last Seen</th>
+              <th>Offline Queue</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="users-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="banned-card" style="display:none;">
+      <h2><span>Banned Users (<span id="banned-count">0</span>)</span></h2>
+      <table>
+        <thead>
+          <tr><th>User</th><th>User ID</th><th>Banned At</th><th>Reason</th><th>Action</th></tr>
+        </thead>
+        <tbody id="banned-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Live Server Audit &amp; Security Log</span>
+        <span class="sub">Last 60 events (newest first)</span>
+      </h2>
+      <div class="log-list" id="audit-log"></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let autoRefresh = true;
+    let lastData = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function fmtBytes(b) {
+      b = Number(b || 0);
+      if (b < 1024) return b + ' B';
+      if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+      if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + ' MB';
+      return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+    function fmtUptime(sec) {
+      sec = Math.max(0, Math.floor(sec));
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return d > 0 ? `${d}d ${h}h ${m}m` : h > 0 ? `${h}h ${m}m` : `${m}m ${s}s`;
+    }
+    function fmtAgo(ms) {
+      if (!ms) return '—';
+      const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (diff < 10) return 'just now';
+      if (diff < 60) return diff + 's ago';
+      if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+      if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+      return Math.floor(diff / 86400) + 'd ago';
+    }
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2800);
+    }
+
+    async function postAdmin(url, body = {}) {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const json = await resp.json().catch(() => ({ ok: false, error: 'Request failed' }));
+      if (!resp.ok || !json.ok) {
+        showToast('Error: ' + (json.error || resp.status));
+      } else if (json.message) {
+        showToast(json.message);
+      }
+      await refresh();
+    }
+
+    function renderChart(history) {
+      const box = document.getElementById('chart-box');
+      if (!history || history.length < 2) {
+        box.innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:12px;">Collecting live telemetry samples...</div>';
+        return;
+      }
+      const W = 540, H = 122;
+      const maxReq = Math.max(5, ...history.map(h => h.requests));
+      const maxLat = Math.max(20, ...history.map(h => h.avgLatencyMs));
+      const stepX = W / Math.max(1, history.length - 1);
+
+      const barW = Math.max(6, stepX * 0.55);
+      const bars = history.map((h, i) => {
+        const bh = Math.max(2, (h.requests / maxReq) * (H - 18));
+        const x = i * stepX - barW / 2;
+        return `<rect x="${x.toFixed(1)}" y="${(H - bh).toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="rgba(59,130,246,0.45)"/>`;
+      }).join('');
+
+      const latPts = history.map((h, i) => {
+        const x = i * stepX;
+        const y = H - Math.min(H - 8, (h.avgLatencyMs / maxLat) * (H - 18)) - 4;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+
+      box.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:112px;display:block;">
+          ${bars}
+          <polyline fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${latPts}"/>
+        </svg>
+        <div class="between" style="font-size:11px;color:#94a3b8;margin-top:2px;">
+          <span><span style="color:#60a5fa;">■</span> Requests/10s (peak ${maxReq})</span>
+          <span><span style="color:#10b981;">━</span> Avg API Latency (peak ${maxLat.toFixed(0)} ms)</span>
+        </div>
+      `;
+    }
+
+    async function refresh() {
+      try {
+        const resp = await fetch('/api/admin/metrics', { cache: 'no-store' });
+        if (!resp.ok) return;
+        const d = await resp.json();
+        lastData = d;
+
+        document.getElementById('kpi-strip').innerHTML = `
+          <div class="kpi"><div class="val" style="color:#34d399;">${d.summary.onlineUsers}</div><div class="lbl">Online Sessions</div><div class="subv">${d.summary.sseSockets} live SSE sockets</div></div>
+          <div class="kpi"><div class="val">${d.summary.registeredUsers}</div><div class="lbl">Registered Users</div><div class="subv">${d.summary.bannedUsers} banned</div></div>
+          <div class="kpi"><div class="val" style="color:#38bdf8;">${d.summary.activeCalls}</div><div class="lbl">Live E2EE Calls</div><div class="subv">${fmtBytes(d.metrics.callBytesRelayed)} relayed</div></div>
+          <div class="kpi"><div class="val" style="color:#fbbf24;">${d.summary.totalQueued}</div><div class="lbl">Queued Offline</div><div class="subv">${fmtBytes(d.disk.mediaBytes)} media cache</div></div>
+          <div class="kpi"><div class="val">${d.system.rssMb} MB</div><div class="lbl">Server RAM (RSS)</div><div class="subv">Heap ${d.system.heapUsedMb} MB &bull; CPU ${d.system.cpuPercent}%</div></div>
+          <div class="kpi"><div class="val">${d.system.eventLoopLagMs} ms</div><div class="lbl">Event Loop Lag</div><div class="subv">Uptime ${fmtUptime(d.system.uptimeSec)}</div></div>
+        `;
+
+        renderChart(d.history);
+
+        document.getElementById('perf-tiles').innerHTML = `
+          <div class="metric-tile"><strong>${d.metrics.avgLatencyMs} ms / ${d.metrics.p95LatencyMs} ms</strong><span>Avg / p95 API Latency</span></div>
+          <div class="metric-tile"><strong>${d.metrics.requestsLastMin} / min</strong><span>Traffic (${d.metrics.totalRequests} total reqs)</span></div>
+          <div class="metric-tile"><strong>${d.metrics.envelopesRelayed}</strong><span>E2EE Envelopes Relayed</span></div>
+          <div class="metric-tile"><strong>${fmtBytes(d.metrics.mediaBytesTransferred)}</strong><span>Encrypted Media (${d.metrics.mediaUploads} up / ${d.metrics.mediaDownloads} down)</span></div>
+        `;
+
+        document.getElementById('passcode-val').textContent = d.passcode || '(none)';
+        const secAlerts = d.metrics.auth401Count + d.metrics.banned403Count;
+        const secBadge = document.getElementById('sec-badge');
+        secBadge.textContent = secAlerts > 0 ? `${secAlerts} Blocked Attempts` : 'No Intrusions';
+        secBadge.className = secAlerts > 0 ? 'badge warn' : 'badge';
+
+        document.getElementById('sec-tiles').innerHTML = `
+          <div class="metric-tile"><strong style="color:${d.metrics.auth401Count > 0 ? '#fbbf24' : '#34d399'};">${d.metrics.auth401Count}</strong><span>401 Invalid Passcode</span></div>
+          <div class="metric-tile"><strong style="color:${d.metrics.banned403Count > 0 ? '#f87171' : '#34d399'};">${d.metrics.banned403Count}</strong><span>403 Banned Blocked</span></div>
+          <div class="metric-tile"><strong>${d.metrics.error5xx}</strong><span>5xx Server Errors</span></div>
+          <div class="metric-tile"><strong>${fmtBytes(d.disk.totalDataBytes)}</strong><span>Disk (${d.disk.mediaFiles} media files)</span></div>
+        `;
+
+        document.getElementById('net-urls').innerHTML = d.networkUrls.map(n =>
+          `<div><strong>${esc(n.label)}:</strong> <code>${esc(n.url)}</code></div>`
+        ).join('');
+
+        // Registered Users table
+        document.getElementById('user-count').textContent = d.users.length;
+        const tbody = document.getElementById('users-tbody');
+        if (d.users.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px;">No registered accounts yet.</td></tr>';
+        } else {
+          tbody.innerHTML = d.users.map(u => `
+            <tr>
+              <td>
+                <strong>${esc(u.displayName || 'User')}</strong>
+                <div class="sub">${esc(u.handle || '')} &bull; <code>${esc(u.userId.slice(0, 8))}</code></div>
+              </td>
+              <td><code>${esc(u.connectCode || '—')}</code></td>
+              <td>
+                ${u.banned ? '<span class="pill ban">BANNED</span>'
+                  : u.online ? `<span class="pill on">● Online (${u.connections})</span>`
+                    : '<span class="pill off">Offline</span>'}
+              </td>
+              <td>${fmtAgo(u.lastSeenMs)}</td>
+              <td>${u.queuedCount} queued</td>
+              <td>
+                <div class="row">
+                  ${u.online ? `<button class="btn btn-amber btn-sm" onclick="kickUser('${esc(u.userId)}','${esc(u.displayName)}')">Kick</button>` : ''}
+                  ${u.banned
+                    ? `<button class="btn btn-emerald btn-sm" onclick="unbanUser('${esc(u.userId)}')">Unban</button>`
+                    : `<button class="btn btn-danger btn-sm" onclick="banUser('${esc(u.userId)}','${esc(u.displayName)}')">Ban</button>`}
+                  ${u.queuedCount > 0 ? `<button class="btn btn-sm" onclick="clearQueue('${esc(u.userId)}')">Clear Q</button>` : ''}
+                  <button class="btn btn-sm" onclick="removeUser('${esc(u.userId)}','${esc(u.displayName)}')">Remove</button>
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        }
+
+        // Banned list
+        const banCard = document.getElementById('banned-card');
+        document.getElementById('banned-count').textContent = d.banned.length;
+        if (d.banned.length > 0) {
+          banCard.style.display = 'block';
+          document.getElementById('banned-tbody').innerHTML = d.banned.map(b => `
+            <tr>
+              <td><strong>${esc(b.displayName || 'User')}</strong> <span class="sub">${esc(b.handle || '')}</span></td>
+              <td><code>${esc(b.userId.slice(0, 12))}</code></td>
+              <td>${fmtAgo(b.bannedAtMs)}</td>
+              <td>${esc(b.reason || 'Banned by admin')}</td>
+              <td><button class="btn btn-emerald btn-sm" onclick="unbanUser('${esc(b.userId)}')">Unban</button></td>
+            </tr>
+          `).join('');
+        } else {
+          banCard.style.display = 'none';
+        }
+
+        // Audit Log
+        document.getElementById('audit-log').innerHTML = d.auditLog.length === 0
+          ? '<div style="color:#64748b;padding:8px;">No events logged yet.</div>'
+          : d.auditLog.map(ev => `
+            <div class="log-row">
+              <span style="color:#64748b;min-width:68px;">${new Date(ev.ts).toLocaleTimeString()}</span>
+              <span class="lvl ${esc(ev.level)}">${esc(ev.level.toUpperCase())}</span>
+              <span>${esc(ev.message)}</span>
+            </div>
+          `).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    window.kickUser = (uid, name) => {
+      if (confirm(`Disconnect ${name} right now? They can reconnect unless you Ban them or rotate the passcode.`)) {
+        postAdmin('/api/admin/kick', { userId: uid });
+      }
+    };
+    window.banUser = (uid, name) => {
+      const reason = prompt(`Ban ${name}? Enter optional reason (blocks all future messages, calls & reconnects):`, 'Removed by administrator');
+      if (reason !== null) {
+        postAdmin('/api/admin/ban', { userId: uid, reason });
+      }
+    };
+    window.unbanUser = (uid) => {
+      postAdmin('/api/admin/unban', { userId: uid });
+    };
+    window.removeUser = (uid, name) => {
+      if (confirm(`Remove ${name} from the server directory and purge their offline queue?`)) {
+        postAdmin('/api/admin/remove-user', { userId: uid });
+      }
+    };
+    window.clearQueue = (uid) => {
+      postAdmin('/api/admin/clear-queue', { userId: uid });
+    };
+
+    document.getElementById('btn-refresh').onclick = refresh;
+    document.getElementById('btn-pause-live').onclick = (e) => {
+      autoRefresh = !autoRefresh;
+      e.target.textContent = autoRefresh ? 'Pause Auto-Refresh' : 'Resume Auto-Refresh';
+      const b = document.getElementById('live-badge');
+      b.textContent = autoRefresh ? '● LIVE (3s)' : '⏸ PAUSED';
+      b.className = autoRefresh ? 'badge' : 'badge warn';
+    };
+    document.getElementById('btn-copy-pass').onclick = () => {
+      if (lastData?.passcode) {
+        navigator.clipboard?.writeText(lastData.passcode);
+        showToast('Passcode copied: ' + lastData.passcode);
+      }
+    };
+    document.getElementById('btn-rotate-pass').onclick = () => {
+      const custom = document.getElementById('custom-pass').value.trim();
+      const kickAll = document.getElementById('chk-kick-on-rotate').checked;
+      const msg = custom
+        ? `Change server passcode to "${custom}"?`
+        : 'Generate a brand-new random server passcode?';
+      if (!confirm(msg + (kickAll ? ' All active sessions will be disconnected.' : ''))) return;
+      document.getElementById('custom-pass').value = '';
+      postAdmin('/api/admin/passcode', { passcode: custom, disconnectAll: kickAll });
+    };
+    document.getElementById('btn-purge-media').onclick = () => {
+      postAdmin('/api/admin/purge-media', {});
+    };
+
+    refresh();
+    setInterval(() => { if (autoRefresh) refresh(); }, 3000);
+  </script>
+</body>
+</html>

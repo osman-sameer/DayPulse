@@ -1,0 +1,33 @@
+# DayPulse — Git Ignore Rules
+# Primary Developer: Osman Sameer Mohammed (@osman-sameer)
+
+# Android / Gradle build outputs & caches
+.gradle/
+**/build/
+DayPulse/.gradle/
+DayPulse/app/build/
+DayPulse/local.properties
+DayPulse/captures/
+*.hprof
+*.jks
+*.keystore
+
+# Release APK binaries (publish via GitHub Releases)
+DayPulse/Final/*.apk
+*.apk
+*.aab
+
+# IDE & OS artifacts
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+
+# DayPulse Personal Cloud Server runtime state & secrets (NEVER commit!)
+DayPulseServer/data/
+DayPulseServer/*.log
+DayPulseServer/node_modules/
+node_modules/

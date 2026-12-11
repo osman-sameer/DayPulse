@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DayPulse</string>
+    <string name="widget_name">DayPulse Today\'s Tasks</string>
+    <string name="widget_description">Track all of today\'s simple and complex tasks with live progress and quick controls.</string>
+    <string name="widget_simple_name">DayPulse Simple Task</string>
+    <string name="widget_simple_description">Pin one Simple task (e.g., taking meds, calling a friend) with a quick Completed / Not Completed toggle.</string>
+    <string name="widget_complex_name">DayPulse Complex Task</string>
+    <string name="widget_complex_description">Pin one Complex task to track live progress, productive time, and idle time with Start, Pause, Resume, and End controls.</string>
+</resources>

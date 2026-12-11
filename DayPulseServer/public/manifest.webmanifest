@@ -1,0 +1,19 @@
+{
+  "name": "DayPulse",
+  "short_name": "DayPulse",
+  "description": "Habit & Task Tracker, Rich Notes, Private E2EE Messaging & Collaborative Group Trip Maps",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0F172A",
+  "theme_color": "#3B5BDB",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

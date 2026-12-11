@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path
+        name="camera_captures"
+        path="camera/" />
+    <cache-path
+        name="media_view"
+        path="media_view/" />
+    <files-path
+        name="profile_photos"
+        path="profile/" />
+    <files-path
+        name="chat_media"
+        path="chat_media/" />
+</paths>
