@@ -841,8 +841,8 @@ const PLATES = [
               <div style="padding:5px;text-align:center;font-size:10px;font-weight:600;color:#475569;">Groups</div>
               <div style="padding:5px;text-align:center;font-size:10px;font-weight:600;color:#475569;">Discover <span style="display:inline-block;width:6px;height:6px;border-radius:99px;background:#0CA678;"></span></div>
             </div>
-            <!-- Clean Direct Chat Contact Tiles (No VIP Star / No Reminder Bell) -->
-            <div class="card" style="padding:8px 10px;position:relative;">
+            <!-- Clean Direct Chat Contact Tiles with Live Foreground Tile Popup -->
+            <div class="card" style="padding:8px 10px;position:relative;border:1.5px solid #3B5BDB;background:#f5f7ff;">
               <span class="pin" style="top:-6px;right:8px;">3</span>
               <div class="between">
                 <div class="row" style="gap:8px;">
@@ -852,10 +852,15 @@ const PLATES = [
                     <div style="font-size:9.5px;color:#0CA678;">@maya · Online (PC Cloud)</div>
                   </div>
                 </div>
-                <div class="row" style="gap:6px;">
+                <div class="row" style="gap:4px;">
+                  <span class="chip" style="background:#3B5BDB;color:#fff;font-size:8px;padding:1px 5px;">NEW</span>
                   <span class="chip" style="background:#3B5BDB;color:#fff;">2</span>
                   <span style="color:#64748b;font-size:12px;">⋮</span>
                 </div>
+              </div>
+              <div style="margin-top:6px;background:rgba(59,91,219,0.10);border:1px solid rgba(59,91,219,0.32);border-radius:8px;padding:4px 7px;display:flex;align-items:center;gap:6px;font-size:9px;color:#0f172a;font-weight:600;">
+                <span style="width:6px;height:6px;border-radius:99px;background:#3B5BDB;flex-shrink:0;"></span>
+                <span>💬 Text: Sent the itinerary PDF!</span>
               </div>
             </div>
             <div class="card" style="padding:8px 10px;">
@@ -954,7 +959,7 @@ const PLATES = [
       <div class="callouts">
         <div class="callout"><div class="num">1</div><div><h4>Chat Landing Page & Compact Profile Header</h4><p><strong>Chat</strong> is now Tab 1 (far left) and the default landing screen when opening DayPulse. Tap your profile avatar to update your photo, tap the status line to jump to <strong>Discover</strong>, or tap <strong>⚙</strong> for Chat Settings.</p></div></div>
         <div class="callout"><div class="num teal">2</div><div><h4>3 Clean Internal Tabs: Chats | Groups | Discover</h4><p>Switch cleanly between <strong>Chats</strong> (1-on-1 conversations), <strong>Groups</strong> (E2EE group chats &amp; + New Group button for 2+ friends), and <strong>Discover</strong> (connection tools &amp; nearby peers) with live unread &amp; request badges.</p></div></div>
-        <div class="callout"><div class="num violet">3</div><div><h4>Decluttered Contact Tiles</h4><p>Individual contact cards stay minimal — displaying avatar, online dot, name, E2EE lock, unread pill, and a single <strong>⋮</strong> manage button. The <strong>VIP Star</strong> and <strong>Reminder Bell</strong> now live cleanly inside each individual chat.</p></div></div>
+        <div class="callout"><div class="num violet">3</div><div><h4>Live Chat Tile Popups &amp; Auto-Clear Tray</h4><p>Contact tiles stay clean — and when new messages arrive while DayPulse is open in the foreground, a live <strong>NEW</strong> badge &amp; preview popup appears right on the chat tile instead of cluttering Android's notification tray. System tray alerts also auto-dismiss the moment you open the app or view the chat.</p></div></div>
         <div class="callout"><div class="num amber">4</div><div><h4>Dedicated Discover Controls (Scan, Connect IP, @Find)</h4><p>All peer-discovery buttons — <strong>Scan</strong> (Wi-Fi &amp; Bluetooth), <strong>Connect IP</strong> (manual LAN), and <strong>@Find</strong> (PC Cloud remote directory) — are organized cleanly inside the <strong>Discover</strong> tab.</p></div></div>
         <div class="callout"><div class="num rose">5</div><div><h4>Nearby DayPulse Users & Requests</h4><p>Nearby Wi-Fi/Bluetooth DayPulse devices, incoming friend requests, and pending outgoing requests stay neatly separated in <strong>Discover</strong> without cluttering your active chats.</p></div></div>
       </div>

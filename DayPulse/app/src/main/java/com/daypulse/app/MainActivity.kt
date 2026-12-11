@@ -36,6 +36,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,9 +46,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +59,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Settings
@@ -69,6 +73,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -94,6 +99,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -186,6 +192,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        viewModel.setAppInForeground(true)
         val lock = (application as DayPulseApp).userPreferences.settings.value.appLock
         if (backgroundedAtElapsedMs > 0L) {
             val awayMs = SystemClock.elapsedRealtime() - backgroundedAtElapsedMs
@@ -202,6 +209,7 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
+            viewModel.setAppInForeground(false)
             backgroundedAtElapsedMs = SystemClock.elapsedRealtime()
         }
     }
@@ -301,6 +309,9 @@ private fun DayPulseRoot(
     val unreadByPeer by viewModel.unreadByPeer.collectAsStateWithLifecycle()
     val unreadByGroup by viewModel.unreadByGroup.collectAsStateWithLifecycle()
     val totalChatBadgeCount by viewModel.totalChatBadgeCount.collectAsStateWithLifecycle()
+    val tilePopupsByPeer by viewModel.tilePopupsByPeer.collectAsStateWithLifecycle()
+    val tilePopupsByGroup by viewModel.tilePopupsByGroup.collectAsStateWithLifecycle()
+    val foregroundBannerPopup by viewModel.foregroundBannerPopup.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -1605,6 +1616,8 @@ private fun DayPulseRoot(
                                 shareLastSeen = userSettings.chatPrivacy.shareLastSeen,
                                 groups = groups,
                                 unreadByGroup = unreadByGroup,
+                                tilePopupsByPeer = tilePopupsByPeer,
+                                tilePopupsByGroup = tilePopupsByGroup,
                                 onEditProfilePhoto = { showPhotoPickerDialog = true },
                                 onSaveAccount = { displayName, handle ->
                                     onEnsureNotificationPermission()
@@ -1921,6 +1934,105 @@ private fun DayPulseRoot(
                 onAttachLocalPreview = { tv -> viewModel.attachLocalVideoPreview(tv) },
                 onAttachRemoteSurface = { st -> viewModel.attachRemoteVideoSurface(st) }
             )
+        }
+
+        // Auto-dismiss in-app foreground popup banner after 4.5s
+        LaunchedEffect(foregroundBannerPopup?.id) {
+            val popupId = foregroundBannerPopup?.id ?: return@LaunchedEffect
+            delay(4_500L)
+            viewModel.dismissForegroundBanner(popupId)
+        }
+
+        // Compact floating in-app chat popup when on another tab or another chat thread
+        val showTopBanner = foregroundBannerPopup != null &&
+            !appLockRequired &&
+            !activeCall.isVisible &&
+            (selectedTab != AppTab.CHAT || activeOverlay !is ActiveOverlay.None)
+        AnimatedVisibility(
+            visible = showTopBanner,
+            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            foregroundBannerPopup?.let { popup ->
+                val accent = Color(popup.accentColorArgb)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            viewModel.dismissForegroundBanner(popup.id)
+                            when {
+                                !popup.groupId.isNullOrBlank() -> {
+                                    viewModel.selectTab(AppTab.CHAT)
+                                    activeOverlay = ActiveOverlay.GroupChat(popup.groupId)
+                                }
+                                !popup.peerId.isNullOrBlank() -> {
+                                    viewModel.selectTab(AppTab.CHAT)
+                                    openChatThreadWithLockCheck(popup.peerId)
+                                }
+                            }
+                        },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(1.5.dp, accent.copy(alpha = 0.65f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(36.dp),
+                            shape = CircleShape,
+                            color = accent.copy(alpha = 0.16f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = popup.senderName.take(2).uppercase(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = accent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${popup.senderName} • ${popup.categoryBadge}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = popup.previewText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.dismissForegroundBanner(popup.id) },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Dismiss notification",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Always-mounted SnackbarHost so transitions never orphan or freeze toasts

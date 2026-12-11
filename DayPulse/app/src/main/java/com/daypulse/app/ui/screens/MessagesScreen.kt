@@ -6,6 +6,11 @@
 
 package com.daypulse.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -89,6 +94,7 @@ import com.daypulse.app.data.model.NearbyPeer
 import com.daypulse.app.data.model.UserAccount
 import com.daypulse.app.data.model.VipStatus
 import com.daypulse.app.messaging.CloudDirectoryUser
+import com.daypulse.app.messaging.ForegroundChatPopup
 import com.daypulse.app.messaging.MeshRuntimeStatus
 import com.daypulse.app.ui.components.ProfileAvatar
 import com.daypulse.app.ui.theme.AmberPaused
@@ -118,6 +124,8 @@ fun MessagesScreen(
     shareLastSeen: Boolean = true,
     groups: List<ChatGroupEntity> = emptyList(),
     unreadByGroup: Map<String, Int> = emptyMap(),
+    tilePopupsByPeer: Map<String, ForegroundChatPopup> = emptyMap(),
+    tilePopupsByGroup: Map<String, ForegroundChatPopup> = emptyMap(),
     onEditProfilePhoto: () -> Unit = {},
     onSaveAccount: (displayName: String, handle: String) -> Unit,
     onOpenChatSettings: () -> Unit,
@@ -403,6 +411,7 @@ fun MessagesScreen(
                             val isOnline = live != null || isCloudOnline
                             val transportLabel = live?.transport?.label ?: if (isCloudOnline) "PC Cloud" else friend.lastTransport
                             val unread = unreadByPeer[friend.peerId] ?: 0
+                            val tilePopup = tilePopupsByPeer[friend.peerId]
                             val isLockedChat = friend.peerId in lockedPeerIds
                             val lastSeenLabel = remember(friend.lastSeenEpochMs, friend.peerShareLastSeen, shareLastSeen, isOnline) {
                                 if (!isOnline && shareLastSeen && friend.peerShareLastSeen && friend.lastSeenEpochMs > 0L) {
@@ -415,87 +424,159 @@ fun MessagesScreen(
                                     .fillMaxWidth()
                                     .clickable { onOpenChat(friend) },
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (tilePopup != null) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    }
+                                ),
+                                border = BorderStroke(
+                                    width = if (tilePopup != null) 1.5.dp else 1.dp,
+                                    color = if (tilePopup != null) {
+                                        Color(tilePopup.accentColorArgb).copy(alpha = 0.7f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                                    }
+                                )
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(horizontal = 14.dp, vertical = 12.dp)
                                 ) {
-                                    FriendInitialsCircle(initials = friend.initials, online = isOnline)
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FriendInitialsCircle(initials = friend.initials, online = isOnline)
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = friend.displayName,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (friend.isEncrypted) {
+                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Lock,
+                                                        contentDescription = "End-to-End Encrypted",
+                                                        tint = EmeraldCompleted,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(2.dp))
                                             Text(
-                                                text = friend.displayName,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
+                                                text = buildString {
+                                                    append(friend.handle)
+                                                    append(" • ")
+                                                    when {
+                                                        isLockedChat -> append("Locked chat")
+                                                        friend.vipStatus == VipStatus.PENDING_INCOMING -> append("VIP invite pending")
+                                                        isOnline -> append("Online ($transportLabel)")
+                                                        lastSeenLabel.isNotBlank() -> append(lastSeenLabel)
+                                                        else -> append("Offline")
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = when {
+                                                    isLockedChat -> MaterialTheme.colorScheme.primary
+                                                    friend.vipStatus == VipStatus.PENDING_INCOMING -> AmberPaused
+                                                    isOnline -> TealActive
+                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                            if (friend.isEncrypted) {
-                                                Spacer(modifier = Modifier.width(5.dp))
-                                                Icon(
-                                                    imageVector = Icons.Filled.Lock,
-                                                    contentDescription = "End-to-End Encrypted",
-                                                    tint = EmeraldCompleted,
-                                                    modifier = Modifier.size(13.dp)
+                                        }
+                                        if (tilePopup != null) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Surface(
+                                                color = Color(tilePopup.accentColorArgb),
+                                                shape = RoundedCornerShape(999.dp)
+                                            ) {
+                                                Text(
+                                                    text = "NEW",
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = buildString {
-                                                append(friend.handle)
-                                                append(" • ")
-                                                when {
-                                                    isLockedChat -> append("Locked chat")
-                                                    friend.vipStatus == VipStatus.PENDING_INCOMING -> append("VIP invite pending")
-                                                    isOnline -> append("Online ($transportLabel)")
-                                                    lastSeenLabel.isNotBlank() -> append(lastSeenLabel)
-                                                    else -> append("Offline")
-                                                }
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = when {
-                                                isLockedChat -> MaterialTheme.colorScheme.primary
-                                                friend.vipStatus == VipStatus.PENDING_INCOMING -> AmberPaused
-                                                isOnline -> TealActive
-                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    if (unread > 0) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primary,
-                                            shape = CircleShape
+                                        if (unread > 0) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primary,
+                                                shape = CircleShape
+                                            ) {
+                                                Text(
+                                                    text = if (unread > 99) "99+" else unread.toString(),
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { pendingRemoveFriend = friend },
+                                            modifier = Modifier.size(34.dp)
                                         ) {
-                                            Text(
-                                                text = if (unread > 99) "99+" else unread.toString(),
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                fontWeight = FontWeight.Bold
+                                            Icon(
+                                                imageVector = Icons.Filled.MoreVert,
+                                                contentDescription = "Manage ${friend.displayName}",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
-                                    IconButton(
-                                        onClick = { pendingRemoveFriend = friend },
-                                        modifier = Modifier.size(34.dp)
+                                    AnimatedVisibility(
+                                        visible = tilePopup != null,
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut()
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.MoreVert,
-                                            contentDescription = "Manage ${friend.displayName}",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        tilePopup?.let { popup ->
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 8.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color(popup.accentColorArgb).copy(alpha = 0.12f),
+                                                border = BorderStroke(1.dp, Color(popup.accentColorArgb).copy(alpha = 0.35f))
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(8.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(popup.accentColorArgb))
+                                                    )
+                                                    Text(
+                                                        text = popup.previewText,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -591,6 +672,7 @@ fun MessagesScreen(
                     } else {
                         items(groups, key = { "group_${it.groupId}" }) { group ->
                             val unread = unreadByGroup[group.groupId] ?: 0
+                            val tilePopup = tilePopupsByGroup[group.groupId]
                             val members = remember(group.membersJson) { group.members }
                             val onlineCount = remember(members, livePeerMap, account.userId) {
                                 members.count { it.peerId != account.userId && livePeerMap.containsKey(it.peerId) }
@@ -600,70 +682,143 @@ fun MessagesScreen(
                                     .fillMaxWidth()
                                     .clickable { onOpenGroup(group) },
                                 shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (tilePopup != null) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    }
+                                ),
+                                border = BorderStroke(
+                                    width = if (tilePopup != null) 1.5.dp else 1.dp,
+                                    color = if (tilePopup != null) {
+                                        Color(tilePopup.accentColorArgb).copy(alpha = 0.7f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                                    }
+                                )
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(horizontal = 14.dp, vertical = 12.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(TealActive.copy(alpha = 0.16f)),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Groups,
-                                            contentDescription = null,
-                                            tint = TealActive,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = group.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .background(TealActive.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Lock,
-                                                contentDescription = "End-to-End Encrypted",
-                                                tint = EmeraldCompleted,
-                                                modifier = Modifier.size(13.dp)
+                                                imageVector = Icons.Filled.Groups,
+                                                contentDescription = null,
+                                                tint = TealActive,
+                                                modifier = Modifier.size(22.dp)
                                             )
                                         }
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = "${members.size} members" + if (onlineCount > 0) " • $onlineCount online" else " • Encrypted",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (onlineCount > 0) EmeraldCompleted else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    if (unread > 0) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primary,
-                                            shape = CircleShape
-                                        ) {
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = group.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Icon(
+                                                    imageVector = Icons.Filled.Lock,
+                                                    contentDescription = "End-to-End Encrypted",
+                                                    tint = EmeraldCompleted,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(2.dp))
                                             Text(
-                                                text = if (unread > 99) "99+" else unread.toString(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                text = "${members.size} members" + if (onlineCount > 0) " • $onlineCount online" else " • Encrypted",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (onlineCount > 0) EmeraldCompleted else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
+                                        }
+                                        if (tilePopup != null) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Surface(
+                                                color = Color(tilePopup.accentColorArgb),
+                                                shape = RoundedCornerShape(999.dp)
+                                            ) {
+                                                Text(
+                                                    text = "NEW",
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        if (unread > 0) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primary,
+                                                shape = CircleShape
+                                            ) {
+                                                Text(
+                                                    text = if (unread > 99) "99+" else unread.toString(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    AnimatedVisibility(
+                                        visible = tilePopup != null,
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut()
+                                    ) {
+                                        tilePopup?.let { popup ->
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 8.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color(popup.accentColorArgb).copy(alpha = 0.12f),
+                                                border = BorderStroke(1.dp, Color(popup.accentColorArgb).copy(alpha = 0.35f))
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(8.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(popup.accentColorArgb))
+                                                    )
+                                                    Text(
+                                                        text = "${popup.senderName}: ${popup.previewText}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

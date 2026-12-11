@@ -38,6 +38,7 @@ import com.daypulse.app.data.repository.UserPreferencesRepository
 import com.daypulse.app.domain.CalendarDayIndicator
 import com.daypulse.app.domain.TaskOccurrence
 import com.daypulse.app.messaging.CloudDirectoryUser
+import com.daypulse.app.messaging.ForegroundChatPopup
 import com.daypulse.app.messaging.LocalMessagingManager
 import com.daypulse.app.messaging.MeshRuntimeStatus
 import com.daypulse.app.messaging.NearbyMessagingService
@@ -104,6 +105,20 @@ class DayPulseViewModel(
     val activeCall: StateFlow<ActiveCallState> = messagingManager.activeCall
 
     val activeLiveShares: StateFlow<Map<String, ActiveLiveLocationShare>> = messagingManager.activeLiveShares
+
+    val tilePopupsByPeer: StateFlow<Map<String, ForegroundChatPopup>> = messagingManager.tilePopupsByPeer
+
+    val tilePopupsByGroup: StateFlow<Map<String, ForegroundChatPopup>> = messagingManager.tilePopupsByGroup
+
+    val foregroundBannerPopup: StateFlow<ForegroundChatPopup?> = messagingManager.foregroundBannerPopup
+
+    fun setAppInForeground(inForeground: Boolean) {
+        messagingManager.setAppInForeground(inForeground)
+    }
+
+    fun dismissForegroundBanner(popupId: String? = null) {
+        messagingManager.dismissForegroundBanner(popupId)
+    }
 
     val unreadByPeer: StateFlow<Map<String, Int>> =
         messagingManager.observeUnreadCountsByPeer()
@@ -222,6 +237,7 @@ class DayPulseViewModel(
     fun setActiveChatPeer(peerId: String?) {
         messagingManager.activeChatPeerId = peerId
         if (peerId != null) {
+            messagingManager.clearPeerPopupAndTray(peerId)
             viewModelScope.launch { messagingManager.markConversationRead(peerId) }
         }
     }
@@ -229,6 +245,7 @@ class DayPulseViewModel(
     fun setActiveGroup(groupId: String?) {
         messagingManager.activeGroupId = groupId
         if (groupId != null) {
+            messagingManager.clearGroupPopupAndTray(groupId)
             viewModelScope.launch { messagingManager.markGroupRead(groupId) }
         }
     }

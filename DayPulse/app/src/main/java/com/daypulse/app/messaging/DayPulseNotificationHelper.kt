@@ -6,6 +6,8 @@
 
 package com.daypulse.app.messaging
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -40,6 +42,44 @@ import java.util.Locale
  * - SHORT, scannable details + expandable BigTextStyle or BigPictureStyle photo thumbnail
  */
 object DayPulseNotificationHelper {
+
+    const val CHAT_TAG_PREFIX = "dp_chat_"
+
+    fun peerNotificationTag(peerId: String): String = "${CHAT_TAG_PREFIX}peer:$peerId"
+
+    fun groupNotificationTag(groupId: String): String = "${CHAT_TAG_PREFIX}group:$groupId"
+
+    fun peerNotificationId(peerId: String): Int = 30_000 + (peerId.hashCode() and 0xFFFF)
+
+    fun groupNotificationId(groupId: String): Int = 40_000 + (groupId.hashCode() and 0xFFFF)
+
+    fun cancelPeerNotification(context: Context, peerId: String) {
+        val nm = NotificationManagerCompat.from(context)
+        val id = peerNotificationId(peerId)
+        runCatching { nm.cancel(peerNotificationTag(peerId), id) }
+        runCatching { nm.cancel(id) }
+    }
+
+    fun cancelGroupNotification(context: Context, groupId: String) {
+        val nm = NotificationManagerCompat.from(context)
+        val id = groupNotificationId(groupId)
+        runCatching { nm.cancel(groupNotificationTag(groupId), id) }
+        runCatching { nm.cancel(id) }
+    }
+
+    fun cancelAllChatNotifications(context: Context) {
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            for (sbn in nm.activeNotifications) {
+                val tag = sbn.tag
+                val isTaggedChat = tag != null && tag.startsWith(CHAT_TAG_PREFIX)
+                val isLegacyUntaggedChat = tag == null && sbn.notification.category == Notification.CATEGORY_MESSAGE
+                if (isTaggedChat || isLegacyUntaggedChat) {
+                    nm.cancel(tag, sbn.id)
+                }
+            }
+        }
+    }
 
     data class RichContentDescriptor(
         val categoryBadge: String,
@@ -374,8 +414,14 @@ object DayPulseNotificationHelper {
             )
         }
 
+        val tag = when {
+            !groupId.isNullOrBlank() -> groupNotificationTag(groupId)
+            !peerId.isNullOrBlank() -> peerNotificationTag(peerId)
+            else -> "${CHAT_TAG_PREFIX}misc"
+        }
+
         runCatching {
-            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            NotificationManagerCompat.from(context).notify(tag, notifId, builder.build())
         }
     }
 

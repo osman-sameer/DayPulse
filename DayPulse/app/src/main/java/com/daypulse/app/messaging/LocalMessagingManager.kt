@@ -92,6 +92,17 @@ import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+data class ForegroundChatPopup(
+    val id: String = UUID.randomUUID().toString(),
+    val peerId: String? = null,
+    val groupId: String? = null,
+    val senderName: String,
+    val categoryBadge: String,
+    val previewText: String,
+    val accentColorArgb: Int,
+    val timestampMs: Long = System.currentTimeMillis()
+)
+
 data class MeshRuntimeStatus(
     val wifiActive: Boolean = false,
     val wifiConnected: Boolean = false,
@@ -183,6 +194,53 @@ class LocalMessagingManager(
 
     @Volatile
     var activeGroupId: String? = null
+
+    @Volatile
+    var isAppInForeground: Boolean = false
+        private set
+
+    private val _tilePopupsByPeer = MutableStateFlow<Map<String, ForegroundChatPopup>>(emptyMap())
+    val tilePopupsByPeer: StateFlow<Map<String, ForegroundChatPopup>> = _tilePopupsByPeer.asStateFlow()
+
+    private val _tilePopupsByGroup = MutableStateFlow<Map<String, ForegroundChatPopup>>(emptyMap())
+    val tilePopupsByGroup: StateFlow<Map<String, ForegroundChatPopup>> = _tilePopupsByGroup.asStateFlow()
+
+    private val _foregroundBannerPopup = MutableStateFlow<ForegroundChatPopup?>(null)
+    val foregroundBannerPopup: StateFlow<ForegroundChatPopup?> = _foregroundBannerPopup.asStateFlow()
+
+    fun setAppInForeground(inForeground: Boolean) {
+        isAppInForeground = inForeground
+        if (inForeground) {
+            DayPulseNotificationHelper.cancelAllChatNotifications(appContext)
+        }
+    }
+
+    fun dismissForegroundBanner(popupId: String? = null) {
+        val current = _foregroundBannerPopup.value ?: return
+        if (popupId == null || current.id == popupId) {
+            _foregroundBannerPopup.value = null
+        }
+    }
+
+    fun clearPeerPopupAndTray(peerId: String) {
+        DayPulseNotificationHelper.cancelPeerNotification(appContext, peerId)
+        if (_tilePopupsByPeer.value.containsKey(peerId)) {
+            _tilePopupsByPeer.value = _tilePopupsByPeer.value - peerId
+        }
+        if (_foregroundBannerPopup.value?.peerId == peerId) {
+            _foregroundBannerPopup.value = null
+        }
+    }
+
+    fun clearGroupPopupAndTray(groupId: String) {
+        DayPulseNotificationHelper.cancelGroupNotification(appContext, groupId)
+        if (_tilePopupsByGroup.value.containsKey(groupId)) {
+            _tilePopupsByGroup.value = _tilePopupsByGroup.value - groupId
+        }
+        if (_foregroundBannerPopup.value?.groupId == groupId) {
+            _foregroundBannerPopup.value = null
+        }
+    }
 
     @Volatile
     private var scanningActive: Boolean = false
@@ -284,6 +342,7 @@ class LocalMessagingManager(
     fun observeUnreadCountsByGroup() = groupMessageDao.observeUnreadCountsByGroup()
 
     suspend fun markGroupRead(groupId: String) {
+        clearGroupPopupAndTray(groupId)
         groupMessageDao.markGroupRead(groupId)
         if (!userPreferences.settings.value.chatPrivacy.readReceiptsEnabled) return
         val account = userPreferences.settings.value.account
@@ -1579,6 +1638,7 @@ class LocalMessagingManager(
     }
 
     suspend fun markConversationRead(peerId: String) {
+        clearPeerPopupAndTray(peerId)
         chatMessageDao.markConversationRead(peerId)
         if (!userPreferences.settings.value.chatPrivacy.readReceiptsEnabled) return
         val now = System.currentTimeMillis()
@@ -4731,6 +4791,22 @@ class LocalMessagingManager(
         descriptor: DayPulseNotificationHelper.RichContentDescriptor,
         useActivitySound: Boolean = false
     ) {
+        if (isAppInForeground) {
+            DayPulseNotificationHelper.cancelPeerNotification(appContext, peerId)
+            if (activeChatPeerId == peerId) return
+            val appLock = userPreferences.settings.value.appLock
+            val hideContent = appLock.isChatLocked(peerId)
+            val popup = ForegroundChatPopup(
+                peerId = peerId,
+                senderName = if (hideContent) "Locked Chat" else senderName,
+                categoryBadge = if (hideContent) "🔒 Locked Chat" else descriptor.categoryBadge,
+                previewText = if (hideContent) "New encrypted message • Tap to unlock" else descriptor.shortPreview,
+                accentColorArgb = descriptor.accentColorArgb
+            )
+            _tilePopupsByPeer.value = _tilePopupsByPeer.value + (peerId to popup)
+            _foregroundBannerPopup.value = popup
+            return
+        }
         val sounds = userPreferences.settings.value.notificationSounds
         NotificationSoundManager.ensureChannels(appContext, sounds)
         val channelId = if (useActivitySound) {
@@ -4738,7 +4814,7 @@ class LocalMessagingManager(
         } else {
             NotificationSoundManager.chatChannelId(sounds)
         }
-        val notifId = (30_000 + (peerId.hashCode() and 0xFFFF))
+        val notifId = DayPulseNotificationHelper.peerNotificationId(peerId)
         DayPulseNotificationHelper.postChatNotification(
             context = appContext,
             channelId = channelId,
@@ -4755,6 +4831,20 @@ class LocalMessagingManager(
         descriptor: DayPulseNotificationHelper.RichContentDescriptor,
         useActivitySound: Boolean = false
     ) {
+        if (isAppInForeground) {
+            DayPulseNotificationHelper.cancelGroupNotification(appContext, groupId)
+            if (activeGroupId == groupId) return
+            val popup = ForegroundChatPopup(
+                groupId = groupId,
+                senderName = senderName,
+                categoryBadge = descriptor.categoryBadge,
+                previewText = descriptor.shortPreview,
+                accentColorArgb = descriptor.accentColorArgb
+            )
+            _tilePopupsByGroup.value = _tilePopupsByGroup.value + (groupId to popup)
+            _foregroundBannerPopup.value = popup
+            return
+        }
         val sounds = userPreferences.settings.value.notificationSounds
         NotificationSoundManager.ensureChannels(appContext, sounds)
         val channelId = if (useActivitySound) {
@@ -4762,7 +4852,7 @@ class LocalMessagingManager(
         } else {
             NotificationSoundManager.chatChannelId(sounds)
         }
-        val notifId = (40_000 + (groupId.hashCode() and 0xFFFF))
+        val notifId = DayPulseNotificationHelper.groupNotificationId(groupId)
         DayPulseNotificationHelper.postChatNotification(
             context = appContext,
             channelId = channelId,
