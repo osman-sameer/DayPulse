@@ -4172,8 +4172,21 @@ class LocalMessagingManager(
                 return null
             }
             val aad = "${envelope.messageId}|${envelope.senderId}"
-            val decryptedMetaJson = outerMeta?.caption?.let { MeshCryptoEngine.decryptText(it, sharedKey, aad) }
-            realMeta = decryptedMetaJson?.let { MeshProtocol.decodeSharedMedia(it) } ?: outerMeta
+            val decryptedMetaJson = outerMeta?.caption
+                ?.takeIf { it.isNotBlank() }
+                ?.let { MeshCryptoEngine.decryptText(it, sharedKey, aad) }
+            val fallbackBodyMeta: com.daypulse.app.data.model.SharedMediaPayload? =
+                if (decryptedMetaJson == null && envelope.bodyText.isNotBlank()) {
+                    val plainBody = MeshCryptoEngine.decryptText(envelope.bodyText, sharedKey, aad)
+                    val inner = plainBody?.let { MeshProtocol.decodeInnerChatPayload(it) }
+                    inner?.second?.let { MeshProtocol.decodeSharedMedia(it) }
+                        ?: plainBody?.let { MeshProtocol.decodeSharedMedia(it) }
+                } else {
+                    null
+                }
+            realMeta = decryptedMetaJson?.let { MeshProtocol.decodeSharedMedia(it) }
+                ?: fallbackBodyMeta
+                ?: outerMeta
 
             val decryptedFile = ChatMediaStorage.createTempTransferFile(appContext, "dec_${msgId.take(8)}")
             val decOk = runCatching {
@@ -4191,8 +4204,15 @@ class LocalMessagingManager(
             plainTempFile = decryptedFile
         }
 
-        val fileName = realMeta?.fileName ?: "attachment.bin"
-        val mimeType = realMeta?.mimeType ?: "application/octet-stream"
+        val fileName = realMeta?.fileName?.takeIf { it.isNotBlank() && it != "encrypted.dpe" } ?: "attachment.bin"
+        val rawMime = realMeta?.mimeType.orEmpty()
+        val mimeType = if (rawMime.isBlank() || rawMime.equals("application/octet-stream", ignoreCase = true)) {
+            val ext = fileName.substringAfterLast('.', "").lowercase()
+            android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+                ?: rawMime.ifBlank { "application/octet-stream" }
+        } else {
+            rawMime
+        }
         val sealedPair = ChatMediaStorage.sealIncomingPlainFileAtRest(
             context = appContext,
             plainTempFile = plainTempFile,
@@ -4224,6 +4244,8 @@ class LocalMessagingManager(
             mimeType = mimeType,
             fileSizeBytes = plainByteSize
         )).copy(
+            fileName = fileName,
+            mimeType = mimeType,
             fileSizeBytes = plainByteSize,
             localPath = encryptedAtRestFile.absolutePath,
             thumbnailPath = thumbPath,

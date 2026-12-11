@@ -655,11 +655,25 @@ async function handleIncomingRelayItem(item) {
       let bodyLabel = env.bodyText;
       if (env.isEncrypted) {
         if (!key) return;
-        const plain = await Crypto.decryptText(env.bodyText, key, `${env.messageId}|${env.senderId}`);
-        const inner = plain ? Proto.decodeInnerChatPayload(plain) : null;
-        if (!inner) return;
-        bodyLabel = inner.bodyText;
-        metaJson = inner.payloadJson;
+        const aad = `${env.messageId}|${env.senderId}`;
+        // Primary canonical format (Android & updated Web App): encrypted SharedMediaPayload in outerMeta.caption
+        const outerMeta = Proto.decodeSharedMedia(env.payloadJson);
+        let decryptedMeta = null;
+        if (outerMeta && outerMeta.caption) {
+          decryptedMeta = await Crypto.decryptText(outerMeta.caption, key, aad);
+        }
+        if (decryptedMeta) {
+          metaJson = decryptedMeta;
+        } else if (env.bodyText) {
+          // Backward-compatible fallback for older cached Web App tabs using encrypted InnerChatPayload in bodyText
+          const plain = await Crypto.decryptText(env.bodyText, key, aad);
+          const inner = plain ? Proto.decodeInnerChatPayload(plain) : null;
+          if (!inner) return;
+          bodyLabel = inner.bodyText;
+          metaJson = inner.payloadJson;
+        } else {
+          return;
+        }
       }
       const mediaResp = await apiFetch(`/api/media/${encodeURIComponent(item.mediaId)}`);
       if (!mediaResp.ok) return;
@@ -668,6 +682,13 @@ async function handleIncomingRelayItem(item) {
       if (!plainBytes) return;
 
       const meta = Proto.decodeSharedMedia(metaJson) || { fileName: 'attachment', mimeType: 'application/octet-stream', fileSizeBytes: plainBytes.length };
+      meta.mimeType = inferMimeType(meta.fileName, meta.mimeType);
+      if (!bodyLabel) {
+        bodyLabel = env.chatType === 'SHARED_IMAGE' ? `Photo: ${meta.fileName}`
+          : env.chatType === 'SHARED_VIDEO' ? `Video: ${meta.fileName}`
+            : env.chatType === 'SHARED_VOICE_NOTE' ? `Voice Note (${Math.round((meta.durationMs || 0) / 1000)}s)`
+              : `File: ${meta.fileName}`;
+      }
       const blob = new Blob([plainBytes], { type: meta.mimeType });
       await Store.saveMediaBlob(env.messageId, blob, meta.mimeType);
       state.blobUrls[env.messageId] = URL.createObjectURL(blob);
@@ -1083,10 +1104,43 @@ async function editSentMessage(targetId, isGroup, messageId, newText) {
   toast('Message edited & synced');
 }
 
+function inferMimeType(fileName, rawMime) {
+  const clean = String(rawMime || '').trim();
+  if (clean && clean !== 'application/octet-stream') return clean;
+  const ext = String(fileName || '').toLowerCase().split('.').pop();
+  const map = {
+    pdf: 'application/pdf',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+    heic: 'image/heic',
+    mp4: 'video/mp4',
+    mov: 'video/quicktime',
+    webm: 'video/webm',
+    mp3: 'audio/mpeg',
+    m4a: 'audio/mp4',
+    wav: 'audio/wav',
+    ogg: 'audio/ogg',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ppt: 'application/vnd.ms-powerpoint',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    txt: 'text/plain',
+    csv: 'text/csv',
+    json: 'application/json',
+    zip: 'application/zip'
+  };
+  return map[ext] || clean || 'application/octet-stream';
+}
+
 async function sendEncryptedMediaFile(targetId, isGroup, file, chatTypeOverride = null, durationMs = 0) {
   const acc = state.settings.account;
   const msgId = crypto.randomUUID();
-  const mime = file.type || 'application/octet-stream';
+  const mime = inferMimeType(file.name, file.type);
   const chatType = chatTypeOverride || (
     mime.startsWith('image/') ? 'SHARED_IMAGE'
       : mime.startsWith('video/') ? 'SHARED_VIDEO'
@@ -1150,8 +1204,19 @@ async function sendEncryptedMediaFile(targetId, isGroup, file, chatTypeOverride 
     let wireBody = bodyLabel;
     let wirePayload = metaJson;
     if (key) {
-      wireBody = await Crypto.encryptText(Proto.encodeInnerChatPayload(bodyLabel, metaJson), key, `${msgId}|${acc.userId}`);
-      wirePayload = '';
+      // Match Android's exact canonical MEDIA_TRANSFER format:
+      // outer SharedMediaPayload in payloadJson with encrypted real SharedMediaPayload JSON inside caption.
+      const encMetaStr = await Crypto.encryptText(metaJson, key, `${msgId}|${acc.userId}`);
+      wireBody = '';
+      wirePayload = Proto.encodeSharedMedia({
+        fileName: 'encrypted.dpe',
+        mimeType: 'application/octet-stream',
+        fileSizeBytes: wireBytes.length,
+        localPath: '',
+        thumbnailPath: '',
+        durationMs: 0,
+        caption: encMetaStr
+      });
     }
     const env = buildEnvelope(isGroup ? 'GROUP_MEDIA_TRANSFER' : 'MEDIA_TRANSFER', {
       messageId: msgId,
