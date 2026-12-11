@@ -1,0 +1,12 @@
+# DayPulse Automatic HTTPS Reverse Proxy (Caddy 2)
+# Primary Developer: Osman Sameer Mohammed (@osman-sameer)
+# Automatically provisions Let's Encrypt TLS, proxies WebSockets (/api/call-stream),
+# and disables response buffering for real-time SSE (/api/events).
+
+{$DAYPULSE_DOMAIN:daypulse.example.com} {
+  encode zstd gzip
+
+  reverse_proxy daypulse:8787 {
+    flush_interval -1
+  }
+}

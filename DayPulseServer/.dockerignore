@@ -1,0 +1,12 @@
+# DayPulse Docker Ignore
+# Primary Developer: Osman Sameer Mohammed (@osman-sameer)
+
+data/
+node_modules/
+*.log
+*.bat
+*.vbs
+.env
+.git
+.DS_Store
+Thumbs.db

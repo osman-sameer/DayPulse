@@ -117,7 +117,7 @@ fun ChatSettingsScreen(
     onSaveAccount: (displayName: String, handle: String) -> Unit,
     onToggleLocalMesh: (Boolean) -> Unit,
     onTestCloudRelay: (serverUrl: String, passcode: String, onResult: (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
-    onSaveCloudRelay: (enabled: Boolean, serverUrl: String, passcode: String) -> Unit = { _, _, _ -> },
+    onSaveCloudRelay: (enabled: Boolean, serverUrl: String, backupServerUrl: String, passcode: String) -> Unit = { _, _, _, _ -> },
     onSelectWallpaperPreset: (String) -> Unit,
     onPickCustomWallpaper: () -> Unit,
     onClearCustomWallpaper: () -> Unit,
@@ -148,6 +148,7 @@ fun ChatSettingsScreen(
 
     var cloudEnabledInput by remember(cloudRelay.enabled) { mutableStateOf(cloudRelay.enabled) }
     var cloudUrlInput by remember(cloudRelay.serverUrl) { mutableStateOf(cloudRelay.serverUrl) }
+    var cloudBackupUrlInput by remember(cloudRelay.backupServerUrl) { mutableStateOf(cloudRelay.backupServerUrl) }
     var cloudPassInput by remember(cloudRelay.passcode) { mutableStateOf(cloudRelay.passcode) }
     var cloudTesting by remember { mutableStateOf(false) }
     var cloudTestFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -349,9 +350,10 @@ fun ChatSettingsScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     val liveStatus = when {
-                                        meshStatus.cloudConnected -> "Connected • Offline queue & remote chat active"
-                                        meshStatus.cloudEnabled -> meshStatus.cloudStatusNote.ifBlank { "Connecting to PC server..." }
-                                        else -> "Use your PC (DayPulseServer) for remote & offline messaging"
+                                        meshStatus.cloudConnected && meshStatus.cloudUsingBackup -> "Connected (Backup Failover) • Checking Primary..."
+                                        meshStatus.cloudConnected -> "Connected (Primary) • Offline queue & remote chat active"
+                                        meshStatus.cloudEnabled -> meshStatus.cloudStatusNote.ifBlank { "Connecting to server..." }
+                                        else -> "Use your PC or AWS container (DayPulseServer) for remote & offline messaging"
                                     }
                                     Text(
                                         text = liveStatus,
@@ -365,9 +367,9 @@ fun ChatSettingsScreen(
                                 onCheckedChange = { enabled ->
                                     cloudEnabledInput = enabled
                                     if (!enabled) {
-                                        onSaveCloudRelay(false, cloudUrlInput, cloudPassInput)
-                                    } else if (cloudUrlInput.isNotBlank()) {
-                                        onSaveCloudRelay(true, cloudUrlInput, cloudPassInput)
+                                        onSaveCloudRelay(false, cloudUrlInput, cloudBackupUrlInput, cloudPassInput)
+                                    } else if (cloudUrlInput.isNotBlank() || cloudBackupUrlInput.isNotBlank()) {
+                                        onSaveCloudRelay(true, cloudUrlInput, cloudBackupUrlInput, cloudPassInput)
                                     }
                                 }
                             )
@@ -379,9 +381,23 @@ fun ChatSettingsScreen(
                                 cloudUrlInput = it
                                 cloudTestFeedback = null
                             },
-                            label = { Text("PC Server URL") },
-                            placeholder = { Text("http://192.168.1.50:8787 or https://...") },
+                            label = { Text("Primary Server URL") },
+                            placeholder = { Text("https://your-pc.tailnet.ts.net or http://192.168.1.50:8787") },
                             leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = cloudBackupUrlInput,
+                            onValueChange = {
+                                cloudBackupUrlInput = it
+                                cloudTestFeedback = null
+                            },
+                            label = { Text("Backup / Failover URL (Optional — AWS or 2nd PC)") },
+                            placeholder = { Text("https://backup.yourdomain.com (auto-takes over if Primary is down)") },
+                            leadingIcon = { Icon(Icons.Filled.Cloud, contentDescription = null) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -412,7 +428,7 @@ fun ChatSettingsScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
                                 enabled = !cloudTesting && cloudUrlInput.isNotBlank(),
@@ -422,28 +438,49 @@ fun ChatSettingsScreen(
                                     onTestCloudRelay(cloudUrlInput, cloudPassInput) { res ->
                                         cloudTesting = false
                                         cloudTestFeedback = res.fold(
-                                            onSuccess = { true to it },
-                                            onFailure = { false to (it.message ?: "Cannot reach PC server") }
+                                            onSuccess = { true to "Primary: $it" },
+                                            onFailure = { false to "Primary: ${it.message ?: "Unreachable"}" }
                                         )
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text(if (cloudTesting) "Testing..." else "Test", maxLines = 1)
+                                Text(if (cloudTesting) "..." else "Test Primary", maxLines = 1)
                             }
-                            Button(
-                                enabled = cloudUrlInput.isNotBlank() || !cloudEnabledInput,
-                                onClick = {
-                                    val shouldEnable = cloudUrlInput.isNotBlank()
-                                    cloudEnabledInput = shouldEnable
-                                    onSaveCloudRelay(shouldEnable, cloudUrlInput, cloudPassInput)
-                                },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("Save & Connect", maxLines = 1)
+                            if (cloudBackupUrlInput.isNotBlank()) {
+                                OutlinedButton(
+                                    enabled = !cloudTesting,
+                                    onClick = {
+                                        cloudTesting = true
+                                        cloudTestFeedback = null
+                                        onTestCloudRelay(cloudBackupUrlInput, cloudPassInput) { res ->
+                                            cloudTesting = false
+                                            cloudTestFeedback = res.fold(
+                                                onSuccess = { true to "Backup: $it" },
+                                                onFailure = { false to "Backup: ${it.message ?: "Unreachable"}" }
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(if (cloudTesting) "..." else "Test Backup", maxLines = 1)
+                                }
                             }
+                        }
+
+                        Button(
+                            enabled = cloudUrlInput.isNotBlank() || cloudBackupUrlInput.isNotBlank() || !cloudEnabledInput,
+                            onClick = {
+                                val shouldEnable = cloudUrlInput.isNotBlank() || cloudBackupUrlInput.isNotBlank()
+                                cloudEnabledInput = shouldEnable
+                                onSaveCloudRelay(shouldEnable, cloudUrlInput, cloudBackupUrlInput, cloudPassInput)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Save & Connect", maxLines = 1)
                         }
 
                         Text(

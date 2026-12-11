@@ -1,0 +1,49 @@
+# DayPulse Personal Cloud Server — Docker Compose (AWS Lightsail / EC2 / 2nd PC)
+# Primary Developer: Osman Sameer Mohammed (@osman-sameer)
+# Repository: https://github.com/osman-sameer/DayPulse
+#
+# Usage (Direct / Tailscale Funnel / LAN):
+#   docker compose up -d --build
+#
+# Usage (With automatic Let's Encrypt HTTPS via Caddy + custom domain):
+#   cp .env.example .env   # set DAYPULSE_DOMAIN and DAYPULSE_PASSCODE
+#   docker compose --profile https up -d --build
+
+services:
+  daypulse:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: daypulse-server
+    restart: unless-stopped
+    environment:
+      - PORT=8787
+      # Optional: set a shared passcode in .env so Primary & Backup servers match seamlessly
+      - DAYPULSE_PASSCODE=${DAYPULSE_PASSCODE:-}
+    ports:
+      # Bind to 0.0.0.0:8787 for LAN/Tailscale, or change to 127.0.0.1:8787 when fronted by Caddy/Tailscale Funnel
+      - "${DAYPULSE_BIND_HOST:-127.0.0.1}:8787:8787"
+    volumes:
+      - daypulse_data:/app/data
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: daypulse-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - daypulse
+    environment:
+      - DAYPULSE_DOMAIN=${DAYPULSE_DOMAIN:-daypulse.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  daypulse_data:
+  caddy_data:
+  caddy_config:

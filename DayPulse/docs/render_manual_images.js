@@ -1169,11 +1169,12 @@ const PLATES = [
                 <strong style="font-size:11px;color:#065f46;">☁ Personal Cloud Server</strong>
                 <span class="chip" style="background:#0CA678;color:#fff;">Connected</span>
               </div>
-              <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;padding:4px 7px;font-size:9.5px;color:#0f172a;margin-bottom:4px;">http://100.x.y.z:8787</div>
-              <div class="between" style="gap:5px;">
-                <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;padding:4px 7px;font-size:9.5px;flex:1;">Passcode: ••••••</div>
-                <span class="btn" style="background:#e2e8f0;color:#1e293b;padding:4px 8px;">Test</span>
-                <span class="btn" style="background:#3B5BDB;color:#fff;padding:4px 8px;">Save</span>
+              <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;padding:4px 7px;font-size:9.5px;color:#0f172a;margin-bottom:3px;">Primary: https://your-pc.tailnet.ts.net</div>
+              <div style="background:#f8fafc;border:1px dashed #94a3b8;border-radius:7px;padding:3px 7px;font-size:8.5px;color:#475569;margin-bottom:4px;">Backup (AWS / 2nd PC): https://backup.example.com</div>
+              <div class="between" style="gap:4px;">
+                <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;padding:4px 6px;font-size:9px;flex:1;">Passcode: ••••••</div>
+                <span class="btn" style="background:#e2e8f0;color:#1e293b;padding:3px 6px;font-size:8.5px;">Test 1/2</span>
+                <span class="btn" style="background:#3B5BDB;color:#fff;padding:3px 7px;font-size:8.5px;">Save</span>
               </div>
             </div>
             <!-- Wallpapers -->
@@ -1216,7 +1217,7 @@ const PLATES = [
 
       <div class="callouts">
         <div class="callout"><div class="num">1</div><div><h4>Local Account & Nearby Mesh Toggle</h4><p>Edit your display name and <code>@handle</code>, view your unique <code>DP-XXXX</code> connect code, and enable/disable local Wi-Fi & Bluetooth mesh discovery.</p></div></div>
-        <div class="callout"><div class="num teal">2</div><div><h4>Personal Cloud Server Config</h4><p>Enter your PC's Wi-Fi LAN or Tailscale URL (<code>http://100.x.y.z:8787</code>) and server passcode. Tap <strong>Test</strong> to verify authentication before tapping <strong>Save &amp; Connect</strong>.</p></div></div>
+        <div class="callout"><div class="num teal">2</div><div><h4>Personal Cloud &amp; Automatic Backup Failover</h4><p>Enter your <strong>Primary URL</strong> (PC Tailscale/LAN) plus an optional <strong>Backup / Failover URL</strong> (AWS Docker or 2nd PC) and passcode. Tap <strong>Test Primary</strong> or <strong>Test Backup</strong>; if Primary goes offline, Android automatically fails over to Backup (<code>Cloud (Backup)</code>) and probes Primary every 60s to fail back seamlessly.</p></div></div>
         <div class="callout"><div class="num violet">3</div><div><h4>Default & Custom Chat Wallpapers</h4><p>Choose from <strong>4 Light</strong> and <strong>4 Dark</strong> built-in vector/gradient wallpapers, or pick any photo from your device gallery (auto-oriented & readability-scrimmed).</p></div></div>
         <div class="callout"><div class="num amber">4</div><div><h4>Mutual-Consent VIP Wallpaper Sync</h4><p>Strict privacy guard: changing a VIP chat's wallpaper syncs E2EE to your VIP partner <strong>only if both users have this toggle ON</strong>, and affects <strong>only that VIP thread</strong> — never other chats.</p></div></div>
         <div class="callout"><div class="num rose">5</div><div><h4>Last Seen, Read Receipts, Chat Lock &amp; Sounds</h4><p>Reciprocal toggles for <strong>Last Seen / Last Active</strong> and <strong>Message Read Receipts</strong> (with colored tick legend: <strong>✓ Sent</strong>, <strong>✓✓ Delivered</strong> amber, <strong>✓✓ Read</strong> cyan), per-contact <strong>Chat Lock</strong> (OFF by default), Chat/Call sounds, and Sign Out.</p></div></div>
@@ -1338,7 +1339,7 @@ const PLATES = [
               <span style="width:10px;height:10px;border-radius:99px;background:#22c55e;"></span>
               <span style="background:#1e293b;padding:3px 12px;border-radius:6px;font-size:11px;color:#93c5fd;margin-left:8px;">http://localhost:8787/</span>
             </div>
-            <span class="chip" style="background:#064e3b;color:#34d399;">Zero-Knowledge Node.js Relay · Silent Auto-Start</span>
+            <span class="chip" style="background:#064e3b;color:#34d399;">Zero-Knowledge Node.js Relay · Docker/AWS Ready · Silent Auto-Start</span>
           </div>
           <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:16px;">
             <div>
@@ -1350,9 +1351,9 @@ const PLATES = [
                 <div style="background:#1e293b;border-radius:10px;padding:8px;"><div style="font-size:18px;font-weight:800;color:#fbbf24;">0</div><div style="font-size:9.5px;color:#94a3b8;">Queued Offline</div></div>
               </div>
               <div style="background:#111827;border:1px solid #1f2937;border-radius:10px;padding:9px 12px;font-size:11px;line-height:1.7;">
-                <div><strong style="color:#34d399;">Tailscale Funnel HTTPS (iPhone PWA + Android 4G/5G):</strong> <code style="color:#38bdf8;">https://your-pc.tailnet.ts.net</code></div>
-                <div><strong style="color:#93c5fd;">Home Wi-Fi / LAN:</strong> <code style="color:#38bdf8;">http://192.168.1.50:8787</code></div>
-                <div><strong style="color:#cbd5e1;">Passcode (Localhost Admin Only):</strong> <code style="color:#fbbf24;">AUTO-GENERATED</code></div>
+                <div><strong style="color:#34d399;">Tailscale Funnel HTTPS (Primary PC):</strong> <code style="color:#38bdf8;">https://your-pc.tailnet.ts.net</code></div>
+                <div><strong style="color:#a78bfa;">Docker / AWS / 2nd PC Failover:</strong> <code style="color:#c4b5fd;">docker compose --profile https up -d</code> · <code style="color:#34d399;">/api/ping</code></div>
+                <div><strong style="color:#cbd5e1;">Passcode (Localhost Admin / Env):</strong> <code style="color:#fbbf24;">DAYPULSE_PASSCODE</code></div>
               </div>
             </div>
             <div style="background:#111827;border:1px solid #1f2937;border-radius:12px;padding:10px 12px;">
@@ -1370,7 +1371,7 @@ const PLATES = [
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;flex:1;">
           <div class="callout" style="height:100%;"><div class="num teal">2</div><div><h4>Tailscale Funnel HTTPS (No VPN Needed)</h4><p>Free Let's Encrypt HTTPS (<code>https://your-pc.tailnet.ts.net</code>) serves the full <strong>DayPulse Mobile Web App (PWA)</strong> directly to iPhone/Safari &amp; desktop browsers with zero VPN app required.</p></div></div>
           <div class="callout" style="height:100%;"><div class="num">3</div><div><h4>Admin Kick/Ban, Passcode &amp; Telemetry</h4><p>Localhost-only <code>http://localhost:8787/</code> console lets you <strong>Kick</strong> or <strong>Ban/Unban</strong> users, <strong>Rotate Passcode</strong> in 1 click, and watch live RAM, CPU, Event Loop lag, p95 API latency, 401/403 security blocks &amp; audit logs.</p></div></div>
-          <div class="callout" style="height:100%;"><div class="num violet">4</div><div><h4>100% E2EE Web ↔ Android Interop</h4><p>Browser Web Crypto (<code>ECDH P-256 + HKDF-SHA256 + AES-256-GCM + DPE1</code>) matches Android byte-for-byte — iPhone PWA users chat, share media &amp; co-edit Group Trip Maps live with Android users.</p></div></div>
+          <div class="callout" style="height:100%;"><div class="num violet">4</div><div><h4>Docker/AWS Kit &amp; Auto Failover</h4><p>Ship-ready <code>Dockerfile</code>, <code>docker-compose.yml</code>, <code>Caddyfile</code> (auto-HTTPS) &amp; <code>/api/ping</code> run on AWS Lightsail (~\$5/mo) or a 2nd PC. Android fails over to Backup automatically and probes Primary every 60s, while Web ↔ Android E2EE stays 100% compatible.</p></div></div>
         </div>
       </div>
       `

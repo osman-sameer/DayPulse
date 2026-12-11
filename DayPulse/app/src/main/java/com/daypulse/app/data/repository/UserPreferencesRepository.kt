@@ -163,19 +163,27 @@ class UserPreferencesRepository(context: Context) {
         _settings.value = _settings.value.copy(vipWallpaperSyncEnabled = enabled)
     }
 
-    fun updateCloudRelayConfig(enabled: Boolean, serverUrl: String, passcode: String) {
+    fun updateCloudRelayConfig(
+        enabled: Boolean,
+        serverUrl: String,
+        passcode: String,
+        backupServerUrl: String = _settings.value.cloudRelay.backupServerUrl
+    ) {
         val cleanedUrl = serverUrl.trim().trimEnd('/')
+        val cleanedBackupUrl = backupServerUrl.trim().trimEnd('/')
         val cleanedPass = passcode.trim()
         val encPass = if (cleanedPass.isNotEmpty()) ChatAtRestCrypto.encryptField(cleanedPass) else ""
         prefs.edit()
             .putBoolean(KEY_CLOUD_RELAY_ENABLED, enabled)
             .putString(KEY_CLOUD_RELAY_URL, cleanedUrl)
+            .putString(KEY_CLOUD_RELAY_BACKUP_URL, cleanedBackupUrl)
             .putString(KEY_CLOUD_RELAY_PASSCODE_ENC, encPass)
             .apply()
         _settings.value = _settings.value.copy(
             cloudRelay = CloudRelayConfig(
                 enabled = enabled,
                 serverUrl = cleanedUrl,
+                backupServerUrl = cleanedBackupUrl,
                 passcode = cleanedPass
             )
         )
@@ -446,6 +454,7 @@ class UserPreferencesRepository(context: Context) {
         val vipWallpaperSyncEnabled = prefs.getBoolean(KEY_VIP_WALLPAPER_SYNC_ENABLED, false)
         val cloudRelayEnabled = prefs.getBoolean(KEY_CLOUD_RELAY_ENABLED, false)
         val cloudRelayUrl = prefs.getString(KEY_CLOUD_RELAY_URL, "").orEmpty()
+        val cloudRelayBackupUrl = prefs.getString(KEY_CLOUD_RELAY_BACKUP_URL, "").orEmpty()
         val cloudRelayPassEnc = prefs.getString(KEY_CLOUD_RELAY_PASSCODE_ENC, "").orEmpty()
         val cloudRelayPass = if (cloudRelayPassEnc.isNotBlank()) ChatAtRestCrypto.decryptField(cloudRelayPassEnc) else ""
         val sounds = NotificationSoundSettings(
@@ -493,6 +502,7 @@ class UserPreferencesRepository(context: Context) {
             cloudRelay = CloudRelayConfig(
                 enabled = cloudRelayEnabled,
                 serverUrl = cloudRelayUrl,
+                backupServerUrl = cloudRelayBackupUrl,
                 passcode = cloudRelayPass
             ),
             notificationSounds = sounds,
@@ -593,6 +603,7 @@ class UserPreferencesRepository(context: Context) {
         private const val KEY_VIP_WALLPAPER_SYNC_ENABLED = "vip_wallpaper_sync_enabled"
         private const val KEY_CLOUD_RELAY_ENABLED = "cloud_relay_enabled"
         private const val KEY_CLOUD_RELAY_URL = "cloud_relay_url"
+        private const val KEY_CLOUD_RELAY_BACKUP_URL = "cloud_relay_backup_url"
         private const val KEY_CLOUD_RELAY_PASSCODE_ENC = "cloud_relay_passcode_enc"
         private const val KEY_SOUND_USE_ANDROID_CHAT = "sound_use_android_chat"
         private const val KEY_SOUND_CHAT_URI = "sound_chat_uri"

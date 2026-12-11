@@ -216,11 +216,29 @@ data class ChatWallpaperSettings(
 data class CloudRelayConfig(
     val enabled: Boolean = false,
     val serverUrl: String = "",
+    val backupServerUrl: String = "",
     val passcode: String = ""
 ) {
     val normalizedBaseUrl: String
-        get() {
-            val raw = serverUrl.trim().trimEnd('/')
+        get() = normalizeUrl(serverUrl)
+
+    val normalizedBackupBaseUrl: String
+        get() = normalizeUrl(backupServerUrl)
+
+    val candidateUrls: List<String>
+        get() = listOf(normalizedBaseUrl, normalizedBackupBaseUrl)
+            .filter { it.isNotBlank() }
+            .distinct()
+
+    val hasBackup: Boolean
+        get() = normalizedBackupBaseUrl.isNotBlank() && normalizedBackupBaseUrl != normalizedBaseUrl
+
+    val isConfigured: Boolean
+        get() = enabled && candidateUrls.isNotEmpty()
+
+    companion object {
+        fun normalizeUrl(rawInput: String): String {
+            val raw = rawInput.trim().trimEnd('/')
             if (raw.isEmpty()) return ""
             return if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
                 raw
@@ -228,9 +246,7 @@ data class CloudRelayConfig(
                 "http://$raw"
             }
         }
-
-    val isConfigured: Boolean
-        get() = enabled && normalizedBaseUrl.isNotBlank()
+    }
 }
 
 data class NotificationSoundSettings(

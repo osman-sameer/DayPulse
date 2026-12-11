@@ -102,6 +102,7 @@ data class MeshRuntimeStatus(
     val bluetoothPermissionGranted: Boolean = false,
     val cloudEnabled: Boolean = false,
     val cloudConnected: Boolean = false,
+    val cloudUsingBackup: Boolean = false,
     val cloudStatusNote: String = "",
     val isScanning: Boolean = false
 ) {
@@ -1100,8 +1101,13 @@ class LocalMessagingManager(
     suspend fun testCloudRelayConnection(serverUrl: String, passcode: String): Result<String> =
         cloudRelayTransport.testConnection(serverUrl, passcode)
 
-    fun updateCloudRelayConfig(enabled: Boolean, serverUrl: String, passcode: String) {
-        userPreferences.updateCloudRelayConfig(enabled, serverUrl, passcode)
+    fun updateCloudRelayConfig(
+        enabled: Boolean,
+        serverUrl: String,
+        passcode: String,
+        backupServerUrl: String = userPreferences.settings.value.cloudRelay.backupServerUrl
+    ) {
+        userPreferences.updateCloudRelayConfig(enabled, serverUrl, passcode, backupServerUrl)
         val settings = userPreferences.settings.value
         if (settings.account.isSignedIn && settings.cloudRelay.isConfigured) {
             cloudRelayTransport.restart(
@@ -4859,6 +4865,7 @@ class LocalMessagingManager(
             bluetoothPermissionGranted = bluetoothTransport.hasBluetoothPermissions(),
             cloudEnabled = cloudCfg.isConfigured,
             cloudConnected = cloudRelayTransport.isConnected,
+            cloudUsingBackup = cloudRelayTransport.usingBackupServer,
             cloudStatusNote = cloudRelayTransport.lastError,
             isScanning = scanningActive
         )

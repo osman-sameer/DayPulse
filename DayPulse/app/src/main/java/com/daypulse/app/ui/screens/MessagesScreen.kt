@@ -179,6 +179,7 @@ fun MessagesScreen(
 
     val connectionSummary = remember(meshStatus) {
         when {
+            meshStatus.cloudEnabled && meshStatus.cloudConnected && meshStatus.cloudUsingBackup -> "Cloud (Backup)" to EmeraldCompleted
             meshStatus.cloudEnabled && meshStatus.cloudConnected -> "PC Cloud" to EmeraldCompleted
             meshStatus.wifiConnected -> "Wi-Fi Ready" to EmeraldCompleted
             meshStatus.bluetoothOnlyMode -> "Bluetooth Ready" to TealActive

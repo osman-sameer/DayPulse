@@ -28,6 +28,8 @@ Thumbs.db
 
 # DayPulse Personal Cloud Server runtime state & secrets (NEVER commit!)
 DayPulseServer/data/
+DayPulseServer/.env
+.env
 DayPulseServer/*.log
 DayPulseServer/node_modules/
 node_modules/

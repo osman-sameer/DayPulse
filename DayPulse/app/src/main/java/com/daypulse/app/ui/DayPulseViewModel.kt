@@ -818,8 +818,8 @@ class DayPulseViewModel(
         }
     }
 
-    fun saveCloudRelayConfig(enabled: Boolean, serverUrl: String, passcode: String) {
-        messagingManager.updateCloudRelayConfig(enabled, serverUrl, passcode)
+    fun saveCloudRelayConfig(enabled: Boolean, serverUrl: String, passcode: String, backupServerUrl: String = "") {
+        messagingManager.updateCloudRelayConfig(enabled, serverUrl, passcode, backupServerUrl)
     }
 
     fun searchCloudDirectory(query: String, onResult: (Result<List<CloudDirectoryUser>>) -> Unit) {

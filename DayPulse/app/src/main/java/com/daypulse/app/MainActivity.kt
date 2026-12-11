@@ -1230,12 +1230,14 @@ private fun DayPulseRoot(
                     onTestCloudRelay = { url, pass, cb ->
                         viewModel.testCloudRelayConnection(url, pass, cb)
                     },
-                    onSaveCloudRelay = { enabled, url, pass ->
+                    onSaveCloudRelay = { enabled, url, backupUrl, pass ->
                         if (enabled) onEnsureNotificationPermission()
-                        viewModel.saveCloudRelayConfig(enabled, url, pass)
+                        viewModel.saveCloudRelayConfig(enabled, url, pass, backupUrl)
                         showQuickSnackbar(
-                            if (enabled) "Personal Cloud Server saved & connecting..."
-                            else "Personal Cloud Server turned off"
+                            if (enabled) {
+                                if (backupUrl.isNotBlank()) "Primary & Backup Cloud Servers saved"
+                                else "Personal Cloud Server saved & connecting..."
+                            } else "Personal Cloud Server turned off"
                         )
                     },
                     onSelectWallpaperPreset = { presetId ->

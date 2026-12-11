@@ -72,6 +72,7 @@ class CloudRelayTransport(
     private val onStatusChanged: () -> Unit = {}
 ) {
     private var sseJob: Job? = null
+    private var primaryRecoveryJob: Job? = null
     @Volatile
     private var activeSseConn: HttpURLConnection? = null
 
@@ -85,7 +86,14 @@ class CloudRelayTransport(
     private var currentShareLastSeen: Boolean = true
 
     @Volatile
+    private var activeEndpointUrl: String = ""
+
+    @Volatile
     var isConnected: Boolean = false
+        private set
+
+    @Volatile
+    var usingBackupServer: Boolean = false
         private set
 
     @Volatile
@@ -97,7 +105,7 @@ class CloudRelayTransport(
         private set
 
     val activeServerBaseUrl: String
-        get() = currentConfig.normalizedBaseUrl
+        get() = activeEndpointUrl.ifBlank { currentConfig.candidateUrls.firstOrNull().orEmpty() }
 
     val activePasscode: String
         get() = currentConfig.passcode
@@ -124,31 +132,85 @@ class CloudRelayTransport(
 
         if (sseJob?.isActive == true) {
             // Re-register in case display name / handle changed
-            scope.launch(Dispatchers.IO) { registerPresence() }
+            val targetUrl = activeServerBaseUrl
+            if (targetUrl.isNotBlank()) {
+                scope.launch(Dispatchers.IO) { registerPresence(targetUrl) }
+            }
             return
         }
 
         sseJob = scope.launch(Dispatchers.IO) {
             var backoffMs = 2_000L
             while (isActive && currentConfig.isConfigured) {
-                val registered = registerPresence()
-                if (!registered) {
-                    setConnectedState(false, lastError.ifBlank { "Server unreachable" })
-                    delay(backoffMs)
-                    backoffMs = (backoffMs * 2).coerceAtMost(15_000L)
-                    continue
+                val cfg = currentConfig
+                val candidates = cfg.candidateUrls
+                if (candidates.isEmpty()) break
+
+                var connectedAny = false
+                for (candidateUrl in candidates) {
+                    if (!isActive || !currentConfig.isConfigured) break
+                    val isBackup = cfg.normalizedBaseUrl.isNotBlank() && candidateUrl != cfg.normalizedBaseUrl
+                    if (registerPresence(candidateUrl)) {
+                        connectedAny = true
+                        activeEndpointUrl = candidateUrl
+                        backoffMs = 2_000L
+                        if (isBackup && cfg.normalizedBaseUrl.isNotBlank()) {
+                            startPrimaryRecoveryProbe(cfg.normalizedBaseUrl, cfg.passcode)
+                        } else {
+                            stopPrimaryRecoveryProbe()
+                        }
+                        runSseLoop(candidateUrl, isBackup)
+                        stopPrimaryRecoveryProbe()
+                        break
+                    }
                 }
-                backoffMs = 2_000L
-                runSseLoop()
-                if (isActive && currentConfig.isConfigured) {
-                    setConnectedState(false, "Reconnecting...")
+
+                if (!isActive || !currentConfig.isConfigured) break
+
+                if (!connectedAny) {
+                    setConnectedState(false, lastError.ifBlank { "Server unreachable" }, onBackup = false)
                     delay(backoffMs)
                     backoffMs = (backoffMs * 2).coerceAtMost(15_000L)
+                } else {
+                    setConnectedState(false, "Reconnecting...", onBackup = false)
+                    delay(1_000L)
                 }
             }
-            setConnectedState(false, "")
+            stopPrimaryRecoveryProbe()
+            setConnectedState(false, "", onBackup = false)
         }
     }
+
+    private fun startPrimaryRecoveryProbe(primaryUrl: String, passcode: String) {
+        stopPrimaryRecoveryProbe()
+        primaryRecoveryJob = scope.launch(Dispatchers.IO) {
+            while (isActive && currentConfig.isConfigured && usingBackupServer) {
+                delay(60_000L)
+                if (!isActive || !usingBackupServer) break
+                if (probeServerHealth(primaryUrl, passcode)) {
+                    // Primary server is back online — close backup SSE so outer loop fails back cleanly
+                    runCatching { activeSseConn?.disconnect() }
+                    break
+                }
+            }
+        }
+    }
+
+    private fun stopPrimaryRecoveryProbe() {
+        primaryRecoveryJob?.cancel()
+        primaryRecoveryJob = null
+    }
+
+    private fun probeServerHealth(baseUrl: String, passcode: String): Boolean = runCatching {
+        val conn = openConnection("$baseUrl/api/health", "GET", passcode.trim(), connectTimeoutMs = 4_000, readTimeoutMs = 4_000)
+        try {
+            if (conn.responseCode !in 200..299) return@runCatching false
+            val json = JSONObject(readStreamSafe(conn.inputStream))
+            json.optBoolean("ok", false)
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrDefault(false)
 
     fun restart(
         account: UserAccount,
@@ -162,18 +224,21 @@ class CloudRelayTransport(
 
     fun updateShareLastSeen(enabled: Boolean) {
         currentShareLastSeen = enabled
-        if (currentAccount?.isSignedIn == true && currentConfig.isConfigured) {
-            scope.launch(Dispatchers.IO) { registerPresence() }
+        val targetUrl = activeServerBaseUrl
+        if (currentAccount?.isSignedIn == true && currentConfig.isConfigured && targetUrl.isNotBlank()) {
+            scope.launch(Dispatchers.IO) { registerPresence(targetUrl) }
         }
     }
 
     fun stop() {
         isEnabled = currentConfig.isConfigured
+        stopPrimaryRecoveryProbe()
         sseJob?.cancel()
         sseJob = null
         runCatching { activeSseConn?.disconnect() }
         activeSseConn = null
-        setConnectedState(false, "")
+        activeEndpointUrl = ""
+        setConnectedState(false, "", onBackup = false)
     }
 
     suspend fun testConnection(serverUrl: String, passcode: String): Result<String> = withContext(Dispatchers.IO) {
@@ -209,13 +274,14 @@ class CloudRelayTransport(
     suspend fun searchDirectory(query: String, excludeUserId: String): Result<List<CloudDirectoryUser>> =
         withContext(Dispatchers.IO) {
             val cfg = currentConfig
-            if (!cfg.isConfigured) {
+            val base = activeServerBaseUrl
+            if (!cfg.isConfigured || base.isBlank()) {
                 return@withContext Result.failure(IllegalStateException("Personal Cloud Server is not enabled"))
             }
             runCatching {
                 val qEnc = URLEncoder.encode(query.trim(), "UTF-8")
                 val exEnc = URLEncoder.encode(excludeUserId, "UTF-8")
-                val url = "${cfg.normalizedBaseUrl}/api/directory?q=$qEnc&excludeUserId=$exEnc"
+                val url = "$base/api/directory?q=$qEnc&excludeUserId=$exEnc"
                 val conn = openConnection(url, "GET", cfg.passcode, connectTimeoutMs = 6_000, readTimeoutMs = 8_000)
                 try {
                     val code = conn.responseCode
@@ -252,11 +318,12 @@ class CloudRelayTransport(
     suspend fun fetchPresence(requesterUserId: String, peerIds: List<String>): Map<String, CloudPeerPresence> =
         withContext(Dispatchers.IO) {
             val cfg = currentConfig
-            if (!cfg.isConfigured || peerIds.isEmpty()) return@withContext emptyMap()
+            val base = activeServerBaseUrl
+            if (!cfg.isConfigured || base.isBlank() || peerIds.isEmpty()) return@withContext emptyMap()
             runCatching {
                 val reqEnc = URLEncoder.encode(requesterUserId, "UTF-8")
                 val idsEnc = URLEncoder.encode(peerIds.joinToString(","), "UTF-8")
-                val url = "${cfg.normalizedBaseUrl}/api/presence?requesterUserId=$reqEnc&ids=$idsEnc"
+                val url = "$base/api/presence?requesterUserId=$reqEnc&ids=$idsEnc"
                 val conn = openConnection(url, "GET", cfg.passcode, connectTimeoutMs = 5_000, readTimeoutMs = 6_000)
                 try {
                     if (conn.responseCode !in 200..299) return@runCatching emptyMap()
@@ -302,7 +369,8 @@ class CloudRelayTransport(
     suspend fun sendCallSignal(targetPeerId: String, envelope: MeshEnvelope): CloudCallSignalResult =
         withContext(Dispatchers.IO) {
             val cfg = currentConfig
-            if (!cfg.isConfigured || targetPeerId.isBlank()) {
+            val base = activeServerBaseUrl
+            if (!cfg.isConfigured || base.isBlank() || targetPeerId.isBlank()) {
                 return@withContext CloudCallSignalResult(ok = false, deliveredLive = false, recipientOnline = false)
             }
             runCatching {
@@ -313,7 +381,7 @@ class CloudRelayTransport(
                     put("ephemeral", true)
                 }.toString()
 
-                val conn = openConnection("${cfg.normalizedBaseUrl}/api/send", "POST", cfg.passcode, 5_000, 8_000)
+                val conn = openConnection("$base/api/send", "POST", cfg.passcode, 5_000, 8_000)
                 try {
                     writeJsonBody(conn, payload)
                     val code = conn.responseCode
@@ -354,10 +422,10 @@ class CloudRelayTransport(
         )
     }
 
-    private fun registerPresence(): Boolean {
+    private fun registerPresence(baseUrl: String): Boolean {
         val account = currentAccount ?: return false
         val cfg = currentConfig
-        if (!account.isSignedIn || !cfg.isConfigured) return false
+        if (!account.isSignedIn || !cfg.isConfigured || baseUrl.isBlank()) return false
         return runCatching {
             val payload = JSONObject().apply {
                 put("userId", account.userId)
@@ -367,7 +435,7 @@ class CloudRelayTransport(
                 put("publicKeyBase64", currentPublicKey)
                 put("shareLastSeen", currentShareLastSeen)
             }.toString()
-            val conn = openConnection("${cfg.normalizedBaseUrl}/api/register", "POST", cfg.passcode, 6_000, 6_000)
+            val conn = openConnection("$baseUrl/api/register", "POST", cfg.passcode, 6_000, 6_000)
             try {
                 writeJsonBody(conn, payload)
                 val code = conn.responseCode
@@ -392,13 +460,13 @@ class CloudRelayTransport(
         }
     }
 
-    private suspend fun runSseLoop() {
+    private suspend fun runSseLoop(baseUrl: String, isBackup: Boolean) {
         val account = currentAccount ?: return
         val cfg = currentConfig
-        if (!cfg.isConfigured) return
+        if (!cfg.isConfigured || baseUrl.isBlank()) return
 
         val uidEnc = URLEncoder.encode(account.userId, "UTF-8")
-        val url = "${cfg.normalizedBaseUrl}/api/events?userId=$uidEnc"
+        val url = "$baseUrl/api/events?userId=$uidEnc"
         val conn = runCatching {
             openConnection(url, "GET", cfg.passcode, connectTimeoutMs = 8_000, readTimeoutMs = 45_000).apply {
                 setRequestProperty("Accept", "text/event-stream")
@@ -412,7 +480,7 @@ class CloudRelayTransport(
                 lastError = if (code == 401) "Invalid passcode" else "HTTP $code"
                 return
             }
-            setConnectedState(true, "")
+            setConnectedState(true, "", onBackup = isBackup)
             BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8)).use { reader ->
                 val dataBuf = StringBuilder()
                 while (scope.isActive && currentConfig.isConfigured) {
@@ -510,7 +578,9 @@ class CloudRelayTransport(
             if (mediaId.isNotBlank()) put("mediaId", mediaId)
         }.toString()
 
-        val conn = openConnection("${cfg.normalizedBaseUrl}/api/send", "POST", cfg.passcode, 6_000, 10_000)
+        val base = activeServerBaseUrl
+        if (base.isBlank()) return@runCatching null
+        val conn = openConnection("$base/api/send", "POST", cfg.passcode, 6_000, 10_000)
         try {
             writeJsonBody(conn, payload)
             val code = conn.responseCode
@@ -538,7 +608,9 @@ class CloudRelayTransport(
                 put("userId", userId)
                 put("relayId", relayId)
             }.toString()
-            val conn = openConnection("${cfg.normalizedBaseUrl}/api/ack", "POST", cfg.passcode, 5_000, 5_000)
+            val base = activeServerBaseUrl
+            if (base.isBlank()) return@runCatching
+            val conn = openConnection("$base/api/ack", "POST", cfg.passcode, 5_000, 5_000)
             try {
                 writeJsonBody(conn, payload)
                 conn.responseCode
@@ -554,10 +626,12 @@ class CloudRelayTransport(
         wireFile: File,
         onProgress: (Float) -> Unit
     ): Boolean = runCatching {
+        val base = activeServerBaseUrl
+        if (base.isBlank()) return@runCatching false
         val total = wireFile.length().coerceAtLeast(1L)
         val idEnc = URLEncoder.encode(mediaId, "UTF-8")
         val conn = openConnection(
-            "${cfg.normalizedBaseUrl}/api/media/upload?mediaId=$idEnc",
+            "$base/api/media/upload?mediaId=$idEnc",
             "POST",
             cfg.passcode,
             connectTimeoutMs = 10_000,
@@ -591,9 +665,11 @@ class CloudRelayTransport(
     private fun downloadBinaryMedia(cfg: CloudRelayConfig, mediaId: String, messageId: String): File? {
         val tempFile = ChatMediaStorage.createTempTransferFile(context, "rx_cloud_${messageId.take(8)}")
         val ok = runCatching {
+            val base = activeServerBaseUrl
+            if (base.isBlank()) return@runCatching false
             val idEnc = URLEncoder.encode(mediaId, "UTF-8")
             val conn = openConnection(
-                "${cfg.normalizedBaseUrl}/api/media/$idEnc",
+                "$base/api/media/$idEnc",
                 "GET",
                 cfg.passcode,
                 connectTimeoutMs = 10_000,
@@ -651,10 +727,11 @@ class CloudRelayTransport(
         }.getOrDefault("")
     }
 
-    private fun setConnectedState(connected: Boolean, errorMsg: String) {
-        val changed = isConnected != connected || lastError != errorMsg
+    private fun setConnectedState(connected: Boolean, errorMsg: String, onBackup: Boolean = usingBackupServer) {
+        val changed = isConnected != connected || lastError != errorMsg || usingBackupServer != onBackup
         isConnected = connected
         lastError = errorMsg
+        usingBackupServer = onBackup
         if (changed) onStatusChanged()
     }
 }

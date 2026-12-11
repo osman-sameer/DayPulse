@@ -870,6 +870,12 @@ const server = http.createServer(async (req, res) => {
     if (serveStaticFile(res, sub, 'no-cache')) return;
   }
 
+  // Unauthenticated liveness probe for Docker HEALTHCHECK / AWS Lightsail / Caddy (returns no sensitive info)
+  if (req.method === 'GET' && pathname === '/api/ping') {
+    sendJson(res, 200, { ok: true, status: 'alive' });
+    return;
+  }
+
   // Health & Ping (checks passcode if provided so Android/Web "Test Connection" verifies auth!)
   if (req.method === 'GET' && pathname === '/api/health') {
     if (!isAuthorized(req, parsedUrl)) {

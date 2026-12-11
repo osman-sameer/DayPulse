@@ -19,7 +19,7 @@ const zlib = require('zlib');
 const IMAGES_DIR = path.join(__dirname, 'images');
 const OUTPUT_DOCX = path.join(__dirname, 'DayPulse_Product_Design_and_User_Manual.docx');
 
-const DOC_VERSION = '2.16';
+const DOC_VERSION = '2.17';
 const DOC_DATE = 'December 2026';
 
 // --- Minimal Spec-Compliant ZIP Writer (Zero Dependencies) ---
@@ -525,7 +525,8 @@ function generateManual() {
       ['**2.13**', DOC_DATE, 'Added **Copy, Paste & Multi-Target Message Forwarding** across both **Android** (`ChatThreadScreen.kt`, `GroupChatThreadScreen.kt`) and **Mobile Web App PWA** (`DayPulseServer/public/app.js`, `sw.js` `v3`) for both 1-on-1 and Group chats: tap or long-press any text bubble to **Copy Text** to system clipboard, **Forward** (with multi-select picker and search across all contacts and groups, formatted as `↪ Forwarded:`), or **Edit** within the 5-minute window, plus native text selection in PWA bubbles.'],
       ['**2.14**', DOC_DATE, 'Added optional **Main App Lock** (in Main Settings) and **Individual Chat Lock** (in Chat Settings), **OFF by default** with zero idle performance overhead: **Android BiometricPrompt (Fingerprint / Face) + salted PBKDF2-SHA256 4–6 digit backup PIN** (`AppLockManager.kt`, `AppLockOverlay.kt`, configurable auto-lock timer `Immediate / 1 min / 5 min`, incoming calls unaffected, locked notification preview masking in `DayPulseNotificationHelper.kt`) and **PIN-only Web Crypto PBKDF2-SHA256 lock** on the Mobile Web App PWA (`store.js`, `crypto.js`, `app.js`, `sw.js` `v4`).'],
       ['**2.15**', DOC_DATE, 'Added reciprocal **Last Seen / Last Active** presence (`GET /api/presence`, `PRIVACY_PREF`, Room DB `MIGRATION_10_11` `version = 11`) and **Color-Coded Sent (`✓` white), Delivered (`✓✓` amber), and Read (`✓✓` cyan) Ticks** with reciprocal **Message Read Receipts** (`DELIVERY_RECEIPT`, `READ_RECEIPT`) across Android, `DayPulseServer`, and Web App PWA (`sw.js` `v5`): turning off Last Seen hides your active time and prevents seeing others\'; turning off Read Receipts restricts ticks to Sent & Delivered both ways.'],
-      ['**2.16**', DOC_DATE, 'Initialized local & remote Git repository (`https://github.com/osman-sameer/DayPulse`), added Primary Developer attribution (**Osman Sameer Mohammed**, `@osman-sameer`) across all source files and documentation, created root `README.md` & `.gitignore`, and sanitized example passcodes/hostnames in public documentation.']
+      ['**2.16**', DOC_DATE, 'Initialized local & remote Git repository (`https://github.com/osman-sameer/DayPulse`), added Primary Developer attribution (**Osman Sameer Mohammed**, `@osman-sameer`) across all source files and documentation, created root `README.md` & `.gitignore`, and sanitized example passcodes/hostnames in public documentation.'],
+      ['**2.17**', DOC_DATE, 'Added production **Docker & AWS Deployment Kit** (`DayPulseServer/Dockerfile`, `docker-compose.yml`, `Caddyfile`, `.dockerignore`, `.env.example`, `DEPLOY_DOCKER_AWS.md`, and unauthenticated `GET /api/ping` healthcheck) plus **Android Automatic Primary ↔ Backup Server Failover** (`backupServerUrl` in `CloudRelayConfig`, automatic failover & 60s primary-recovery probe in `CloudRelayTransport.kt`, **Test Primary / Test Backup** buttons in Chat Settings, and live `Cloud (Backup)` status badge).']
     ],
     [1100, 1700, 6560]
   );
@@ -884,6 +885,17 @@ function generateManual() {
     ],
     [1700, 3830, 3830]
   );
+
+  doc.h2('11.3 Docker, AWS Deployment Kit & Automatic Primary ↔ Backup Failover');
+  doc.p(
+    'To keep DayPulse available even while your primary Windows PC is rebooting or undergoing maintenance, `DayPulseServer/` includes a complete **Docker & AWS deployment kit** and the Android app supports **automatic Primary ↔ Backup failover**.'
+  );
+  doc.bullets([
+    '**Production Container Stack (`DayPulseServer/`):** `Dockerfile` (`node:20-alpine`, non-root user, `/app/data` persistence, built-in `HEALTHCHECK` against unauthenticated `GET /api/ping`), `docker-compose.yml` with an optional `--profile https` **Caddy 2** reverse proxy (`Caddyfile` configured with automatic Let\'s Encrypt TLS and `flush_interval -1` for SSE & WebSocket call streaming), and `.env.example` for `DAYPULSE_PASSCODE` and `DAYPULSE_DOMAIN`.',
+    '**Deployment Options (`DEPLOY_DOCKER_AWS.md`):** Deploy in minutes on an **AWS Lightsail VPS** (~USD 5/mo, recommended for persistent `/app/data` volumes + zero-config Caddy HTTPS), **AWS Lightsail Container Service** (~USD 7/mo), or a **2nd PC** running Docker or Node.js + Tailscale Funnel.',
+    '**Android Automatic Primary ↔ Backup Failover:** In **Chat Settings → Personal Cloud Server**, enter an optional **Backup / Failover URL** (AWS container or 2nd PC) sharing the same `DAYPULSE_PASSCODE`, and verify each endpoint independently with **Test Primary** and **Test Backup**.',
+    '**Zero-Touch Failover & 60s Primary Recovery:** If your Primary server goes offline, `CloudRelayTransport` immediately registers and opens SSE against the Backup URL, displaying **`Cloud (Backup)`** in the Chat header (`Connected (Backup Failover) • Checking Primary...` in Chat Settings). While on Backup, a lightweight background probe checks `<primary>/api/health` every 60 seconds and seamlessly fails back to Primary the moment it recovers.'
+  ]);
 
   // ==================== SECTION 12: SECURITY, PRIVACY & PERMISSIONS ====================
   doc.h1('12. Security, Privacy & Android Permissions Reference', true);
