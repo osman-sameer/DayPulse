@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,23 +31,29 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -70,6 +77,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,9 +91,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.daypulse.app.data.local.NoteEntity
 import com.daypulse.app.data.model.TaskStatus
+import com.daypulse.app.domain.RichTextEngine
 import com.daypulse.app.domain.TaskOccurrence
 import com.daypulse.app.domain.TaskScheduleEngine
+import com.daypulse.app.ui.components.RichTextRenderer
 import com.daypulse.app.ui.theme.AmberPaused
 import com.daypulse.app.ui.theme.EmeraldCompleted
 import com.daypulse.app.ui.theme.IndigoPrimary
@@ -93,14 +104,22 @@ import com.daypulse.app.ui.theme.RoseEnd
 import com.daypulse.app.ui.theme.TealActive
 import com.daypulse.app.ui.theme.taskAccentColor
 import kotlinx.coroutines.delay
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private enum class TodayInternalTab(val label: String) {
+    TASKS("Today's Tasks"),
+    NOTES("All Notes")
+}
 
 @Composable
 fun TodayTasksScreen(
     todayDate: LocalDate,
     tasks: List<TaskOccurrence>,
+    notes: List<NoteEntity> = emptyList(),
     selectedLabelFilter: String?,
     groupByLabel: Boolean,
     onSelectLabelFilter: (String?) -> Unit,
@@ -113,8 +132,17 @@ fun TodayTasksScreen(
     onLogComplexTime: (taskId: Long, addProductiveMinutes: Int, addIdleMinutes: Int) -> Unit,
     onDeleteTask: (Long) -> Unit,
     onAddTaskClick: () -> Unit,
-    onSeedSamples: () -> Unit
+    onSeedSamples: () -> Unit,
+    onOpenNote: (NoteEntity) -> Unit = {},
+    onCreateNewNote: () -> Unit = {},
+    onTogglePinNote: (Long, Boolean) -> Unit = { _, _ -> },
+    onDeleteNote: (Long) -> Unit = {}
 ) {
+    var activeTab by rememberSaveable { mutableStateOf(TodayInternalTab.TASKS) }
+    var noteSearchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedNoteLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingDeleteNote by remember { mutableStateOf<NoteEntity?>(null) }
+
     // Tick every second when any Complex task is running (productive) OR paused (idle)
     val hasTickingTask = remember(tasks) {
         tasks.any { it.isComplex && (it.status == TaskStatus.IN_PROGRESS || it.status == TaskStatus.PAUSED) }
@@ -147,6 +175,31 @@ fun TodayTasksScreen(
         else tasks.filter { it.task.normalizedLabel == effectiveLabelFilter }
     }
 
+    val distinctNoteLabels = remember(notes) {
+        notes.map { it.normalizedLabel }.distinct().sorted()
+    }
+    val effectiveNoteLabel = if (selectedNoteLabel != null && selectedNoteLabel in distinctNoteLabels) {
+        selectedNoteLabel
+    } else {
+        null
+    }
+    val filteredNotes = remember(notes, noteSearchQuery, effectiveNoteLabel) {
+        val q = noteSearchQuery.trim().lowercase()
+        notes.filter { note ->
+            val labelMatches = effectiveNoteLabel == null || note.normalizedLabel == effectiveNoteLabel
+            val textMatches = q.isEmpty() ||
+                note.title.lowercase().contains(q) ||
+                note.contentText.lowercase().contains(q) ||
+                note.normalizedLabel.lowercase().contains(q)
+            labelMatches && textMatches
+        }
+    }
+    val noteDateFormatter = remember {
+        DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault())
+    }
+    val quoteTint = MaterialTheme.colorScheme.onSurfaceVariant
+    val doneTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+
     val completedCount = tasks.count { it.status == TaskStatus.COMPLETED }
     val runningCount = tasks.count { it.status == TaskStatus.IN_PROGRESS }
     val totalProductiveMs = tasks.filter { it.isComplex }.sumOf { it.productiveMs(nowEpochMs) }
@@ -166,6 +219,38 @@ fun TodayTasksScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Segmented Split Switcher: Today's Tasks | All Notes
+        item(key = "today_split_tabs") {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TodaySegmentPill(
+                        label = TodayInternalTab.TASKS.label,
+                        count = tasks.size,
+                        selected = activeTab == TodayInternalTab.TASKS,
+                        onClick = { activeTab = TodayInternalTab.TASKS },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TodaySegmentPill(
+                        label = TodayInternalTab.NOTES.label,
+                        count = notes.size,
+                        selected = activeTab == TodayInternalTab.NOTES,
+                        onClick = { activeTab = TodayInternalTab.NOTES },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        if (activeTab == TodayInternalTab.TASKS) {
         // Daily Overview Hero Card
         item {
             Card(
@@ -428,7 +513,270 @@ fun TodayTasksScreen(
             }
         }
 
+        } else {
+            // ALL NOTES SPLIT VIEW
+            item(key = "notes_header_bar") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "All Saved Notes",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "${notes.size} note${if (notes.size == 1) "" else "s"} • Tap any note to view or edit",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onCreateNewNote,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("New Note", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+
+            if (notes.isNotEmpty()) {
+                item(key = "notes_search") {
+                    OutlinedTextField(
+                        value = noteSearchQuery,
+                        onValueChange = { noteSearchQuery = it },
+                        placeholder = { Text("Search notes by title, text, or label...") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = if (noteSearchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { noteSearchQuery = "" }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (distinctNoteLabels.isNotEmpty()) {
+                    item(key = "notes_label_filters") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item(key = "note_filter_all") {
+                                FilterChip(
+                                    selected = effectiveNoteLabel == null,
+                                    onClick = { selectedNoteLabel = null },
+                                    label = { Text("All (${notes.size})") }
+                                )
+                            }
+                            items(distinctNoteLabels, key = { "note_filter_$it" }) { label ->
+                                val count = notes.count { it.normalizedLabel == label }
+                                FilterChip(
+                                    selected = effectiveNoteLabel == label,
+                                    onClick = {
+                                        selectedNoteLabel = if (effectiveNoteLabel == label) null else label
+                                    },
+                                    label = { Text("$label ($count)") }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (filteredNotes.isEmpty()) {
+                item(key = "notes_empty") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Notes,
+                                contentDescription = null,
+                                modifier = Modifier.size(44.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = if (notes.isEmpty()) "No notes saved yet" else "No matching notes",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (notes.isEmpty()) {
+                                    "Create rich-text notes with checklists, highlights, headings, and labels — all your saved notes live right here."
+                                } else {
+                                    "Try clearing your search or selecting a different label filter."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(onClick = onCreateNewNote) {
+                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Create Rich Text Note")
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(filteredNotes, key = { "today_note_${it.id}" }) { note ->
+                    val accent = taskAccentColor(note.accentColorIndex)
+                    val richPreview = remember(note.contentText, note.spansJson, quoteTint, doneTint) {
+                        val parsed = RichTextEngine.deserializeSpans(note.spansJson, note.contentText.length)
+                        RichTextRenderer.buildAnnotated(
+                            text = note.contentText,
+                            spans = parsed,
+                            quoteTint = quoteTint,
+                            completedChecklistTint = doneTint
+                        )
+                    }
+                    val updatedText = remember(note.updatedAtEpochMs) {
+                        Instant.ofEpochMilli(note.updatedAtEpochMs)
+                            .atZone(ZoneId.systemDefault())
+                            .format(noteDateFormatter)
+                    }
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenNote(note) },
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(
+                            width = if (note.isPinned) 1.5.dp else 1.dp,
+                            color = if (note.isPinned) accent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(accent)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = note.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { onTogglePinNote(note.id, !note.isPinned) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (note.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                        contentDescription = if (note.isPinned) "Unpin" else "Pin",
+                                        tint = if (note.isPinned) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { pendingDeleteNote = note },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = "Delete note",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            if (note.contentText.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = richPreview,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = accent.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = note.normalizedLabel,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = accent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    text = updatedText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item { Spacer(modifier = Modifier.height(84.dp)) }
+    }
+
+    pendingDeleteNote?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteNote = null },
+            title = { Text("Delete note?") },
+            text = { Text("Permanently remove \"${target.title}\"?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteNote(target.id)
+                        pendingDeleteNote = null
+                    }
+                ) {
+                    Text("Delete", color = RoseEnd)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteNote = null }) { Text("Cancel") }
+            }
+        )
     }
 
     pendingDeleteTask?.let { target ->
@@ -1110,4 +1458,59 @@ private fun LogComplexTimeDialog(
             }
         }
     )
+}
+
+@Composable
+private fun TodaySegmentPill(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+        tonalElevation = if (selected) 2.dp else 0.dp,
+        shadowElevation = if (selected) 1.dp else 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (count > 0) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
+                    },
+                    shape = CircleShape
+                ) {
+                    Text(
+                        text = if (count > 99) "99+" else count.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        }
+    }
 }

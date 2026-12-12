@@ -19,7 +19,7 @@ const zlib = require('zlib');
 const IMAGES_DIR = path.join(__dirname, 'images');
 const OUTPUT_DOCX = path.join(__dirname, 'DayPulse_Product_Design_and_User_Manual.docx');
 
-const DOC_VERSION = '2.18';
+const DOC_VERSION = '2.19';
 const DOC_DATE = 'December 2026';
 
 // --- Minimal Spec-Compliant ZIP Writer (Zero Dependencies) ---
@@ -527,7 +527,8 @@ function generateManual() {
       ['**2.15**', DOC_DATE, 'Added reciprocal **Last Seen / Last Active** presence (`GET /api/presence`, `PRIVACY_PREF`, Room DB `MIGRATION_10_11` `version = 11`) and **Color-Coded Sent (`✓` white), Delivered (`✓✓` amber), and Read (`✓✓` cyan) Ticks** with reciprocal **Message Read Receipts** (`DELIVERY_RECEIPT`, `READ_RECEIPT`) across Android, `DayPulseServer`, and Web App PWA (`sw.js` `v5`): turning off Last Seen hides your active time and prevents seeing others\'; turning off Read Receipts restricts ticks to Sent & Delivered both ways.'],
       ['**2.16**', DOC_DATE, 'Initialized local & remote Git repository (`https://github.com/osman-sameer/DayPulse`), added Primary Developer attribution (**Osman Sameer Mohammed**, `@osman-sameer`) across all source files and documentation, created root `README.md` & `.gitignore`, and sanitized example passcodes/hostnames in public documentation.'],
       ['**2.17**', DOC_DATE, 'Added production **Docker & AWS Deployment Kit** (`DayPulseServer/Dockerfile`, `docker-compose.yml`, `Caddyfile`, `.dockerignore`, `.env.example`, `DEPLOY_DOCKER_AWS.md`, and unauthenticated `GET /api/ping` healthcheck) plus **Android Automatic Primary ↔ Backup Server Failover** (`backupServerUrl` in `CloudRelayConfig`, automatic failover & 60s primary-recovery probe in `CloudRelayTransport.kt`, **Test Primary / Test Backup** buttons in Chat Settings, and live `Cloud (Backup)` status badge).'],
-      ['**2.18**', DOC_DATE, 'Added **Smart Notification Tray Auto-Dismissal & Foreground Chat-Tile Popups** (`DayPulseNotificationHelper`, `LocalMessagingManager`, `MessagesScreen`, `MainActivity`): tagged chat/group tray notifications automatically disappear the moment a chat is viewed or when you open/return to DayPulse; while the app is open in the foreground, incoming messages pop cleanly with a **`NEW` badge + live preview pill directly on the chat/group tile** (plus a tappable top in-app banner when on another tab or thread) instead of cluttering Android\'s system tray. Also fixed **Web App ↔ Android E2EE media attachment interop** (PDFs & files now preserve exact filenames and MIME types in both directions).']
+      ['**2.18**', DOC_DATE, 'Added **Smart Notification Tray Auto-Dismissal & Foreground Chat-Tile Popups** (`DayPulseNotificationHelper`, `LocalMessagingManager`, `MessagesScreen`, `MainActivity`): tagged chat/group tray notifications automatically disappear the moment a chat is viewed or when you open/return to DayPulse; while the app is open in the foreground, incoming messages pop cleanly with a **`NEW` badge + live preview pill directly on the chat/group tile** (plus a tappable top in-app banner when on another tab or thread) instead of cluttering Android\'s system tray. Also fixed **Web App ↔ Android E2EE media attachment interop** (PDFs & files now preserve exact filenames and MIME types in both directions).'],
+      ['**2.19**', DOC_DATE, 'Split the **Today** tab on both **Android** (`TodayTasksScreen.kt`, `MainActivity.kt`) and the **Mobile Web App PWA** (`app.js`, `sw.js` `v7`) into a clean segmented **Today\'s Tasks | All Notes** switcher — letting users browse, search, filter by label, pin/unpin, delete, and open all saved rich-text notes directly from the Today tab without navigating through New Note first.']
     ],
     [1100, 1700, 6560]
   );
@@ -584,14 +585,14 @@ function generateManual() {
   ]);
 
   // ==================== SECTION 3: TODAY'S TASKS ====================
-  doc.h1('3. Daily Execution: Today\'s Tasks Tab', true);
+  doc.h1('3. Daily Execution: Today\'s Tasks & All Notes Tab', true);
   doc.p(
-    '**Tab 3: Today** is your live command center for executing today\'s habits and deep-work sessions. It separates simple checklists from timed work while computing real-time productivity metrics.'
+    '**Tab 3: Today** features a clean segmented switcher splitting **Today\'s Tasks** (live habit checklists & timed focus sessions) and **All Notes** (your entire library of saved rich-text notes), available identically on both Android and the Mobile Web App PWA.'
   );
 
   doc.figure(
     '03_today_tasks.png',
-    'Figure 3 — Tab 3 (Today\'s Tasks): Hero Progress Summary, Label Filtering, Simple Checklists, and Complex Focus Tracking.'
+    'Figure 3 — Tab 3 (Today): Segmented Today\'s Tasks | All Notes Switcher, Hero Progress Summary, Label Filtering, Simple Checklists, and Complex Focus Tracking.'
   );
 
   doc.h2('3.1 Simple Tasks vs. Complex Tasks');
@@ -612,6 +613,12 @@ function generateManual() {
     '**Starter & Custom Labels:** Group similar tasks under `Health`, `Work`, `Groceries / Errands`, `Personal`, `Fitness`, `Study`, or create unlimited custom labels with distinct color dots.',
     '**Filter & View Modes:** Tap any horizontal label chip to narrow Today\'s view, and toggle between **Grouped** (collapsible sections per label) and **List** (flat chronological order).',
     '**Focus Efficiency Formula:** `Focus % = Productive Time / (Productive Time + Idle Time)`. Every pause automatically counts toward Idle Time until you tap **Resume** or **End**.'
+  ]);
+
+  doc.h2('3.3 All Saved Notes Split View (`Today\'s Tasks | All Notes`)');
+  doc.bullets([
+    '**Instant Access Without Extra Navigation:** Switch the top segmented control on the Today tab to **All Notes** to view every saved rich-text note (pinned notes first, newest updated first) with live count badges on both segments.',
+    '**Search, Filter & Rich Previews:** Filter notes by keyword (title, body, or label) or tap any label chip, inspect formatted rich-text previews (bold, highlights, checklists, quotes), **Pin/Unpin**, **Delete**, tap **`+ New Note`**, or tap any card to jump straight into the **Rich-Text Note Editor**.'
   ]);
 
   // ==================== SECTION 4: ADD TASK & RICH TEXT NOTES ====================

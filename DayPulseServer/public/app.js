@@ -32,6 +32,9 @@ const WALLPAPERS = [
 const state = {
   tab: 'chat', // chat | calendar | today | settings
   chatSubTab: 'chats', // chats | groups | discover
+  todaySubTab: 'tasks', // tasks | notes
+  noteSearchQuery: '',
+  noteLabelFilter: 'ALL',
   discoverUsers: [],
   discoverLoaded: false,
   discoverLoading: false,
@@ -1766,6 +1769,74 @@ function renderTodayTab() {
   const doneCount = todayTasks.filter((t) => getLogFor(t.id, today).status === 'COMPLETED').length;
   const pct = todayTasks.length ? Math.round((doneCount / todayTasks.length) * 100) : 0;
 
+  const splitTabsHtml = `
+    <div class="seg-tabs" style="margin-bottom:12px;">
+      <button class="seg-tab ${state.todaySubTab === 'tasks' ? 'active' : ''}" data-today-sub="tasks">
+        Today's Tasks ${todayTasks.length > 0 ? `<span class="seg-badge">${todayTasks.length}</span>` : ''}
+      </button>
+      <button class="seg-tab ${state.todaySubTab === 'notes' ? 'active' : ''}" data-today-sub="notes">
+        All Notes ${state.notes.length > 0 ? `<span class="seg-badge">${state.notes.length}</span>` : ''}
+      </button>
+    </div>
+  `;
+
+  if (state.todaySubTab === 'notes') {
+    const q = String(state.noteSearchQuery || '').trim().toLowerCase();
+    const sortedNotes = [...state.notes].sort((a, b) => {
+      if (Boolean(b.isPinned) !== Boolean(a.isPinned)) return b.isPinned ? 1 : -1;
+      return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+    });
+    const noteLabels = Array.from(new Set(sortedNotes.map((n) => n.label || 'General'))).sort();
+    const activeNoteLabel = state.noteLabelFilter !== 'ALL' && noteLabels.includes(state.noteLabelFilter)
+      ? state.noteLabelFilter : 'ALL';
+    const visibleNotes = sortedNotes.filter((n) => {
+      const labelOk = activeNoteLabel === 'ALL' || (n.label || 'General') === activeNoteLabel;
+      const textOk = !q
+        || String(n.title || '').toLowerCase().includes(q)
+        || String(n.contentText || '').toLowerCase().includes(q)
+        || String(n.label || '').toLowerCase().includes(q);
+      return labelOk && textOk;
+    });
+
+    return `
+      ${splitTabsHtml}
+      <div class="between" style="margin:2px 4px 10px;">
+        <div>
+          <div style="font-size:17px;font-weight:800;">All Saved Notes</div>
+          <div style="font-size:12px;color:var(--muted);">${state.notes.length} note${state.notes.length === 1 ? '' : 's'} • Tap any note to view or edit</div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="btn-today-new-note">+ New Note</button>
+      </div>
+      ${state.notes.length ? `
+        <input class="input" id="today-note-search" placeholder="Search notes by title, text, or label..." value="${esc(state.noteSearchQuery)}" style="margin-bottom:8px;" />
+        ${noteLabels.length ? `<div class="h-scroll" style="margin-bottom:10px;">
+          <button class="chip ${activeNoteLabel === 'ALL' ? 'active' : ''}" data-note-filter="ALL">All (${state.notes.length})</button>
+          ${noteLabels.map((l) => `<button class="chip ${activeNoteLabel === l ? 'active' : ''}" data-note-filter="${esc(l)}">${esc(l)}</button>`).join('')}
+        </div>` : ''}
+      ` : ''}
+      ${visibleNotes.length === 0 ? `
+        <div class="card" style="text-align:center;color:var(--muted);padding:24px;">
+          ${state.notes.length === 0 ? 'No notes saved yet. Tap <strong>+ New Note</strong> to create a rich-text note.' : 'No matching notes found.'}
+        </div>
+      ` : visibleNotes.map((n) => `
+        <div class="card" style="cursor:pointer;${n.isPinned ? 'border-color:var(--primary);' : ''}" data-today-open-note="${esc(n.id)}">
+          <div class="between" style="gap:8px;">
+            <strong style="font-size:15px;">${n.isPinned ? '📌 ' : ''}${esc(n.title || 'Untitled Note')}</strong>
+            <div class="row" style="gap:4px;">
+              <button class="btn btn-ghost btn-sm" style="padding:4px 7px;" data-today-pin-note="${esc(n.id)}" title="${n.isPinned ? 'Unpin' : 'Pin'}">${n.isPinned ? '📌' : '📍'}</button>
+              <button class="btn btn-ghost btn-sm" style="padding:4px 7px;color:var(--rose);" data-today-del-note="${esc(n.id)}" title="Delete">🗑</button>
+            </div>
+          </div>
+          ${n.contentText ? `<div style="font-size:13px;color:var(--muted);margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${esc(n.contentText)}</div>` : ''}
+          <div class="between" style="margin-top:8px;">
+            <span class="chip">${esc(n.label || 'General')}</span>
+            <span style="font-size:11px;color:var(--muted);">${new Date(n.updatedAt || n.createdAt || Date.now()).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
+          </div>
+        </div>
+      `).join('')}
+    `;
+  }
+
   const filtered = state.labelFilter === 'ALL' ? todayTasks : todayTasks.filter((t) => t.label === state.labelFilter);
   const usedLabels = Array.from(new Set(todayTasks.map((t) => t.label || 'General')));
 
@@ -1787,6 +1858,7 @@ function renderTodayTab() {
   }
 
   return `
+    ${splitTabsHtml}
     <div class="card" style="background:linear-gradient(135deg,var(--primary),var(--tertiary));color:#fff;border:none;">
       <div class="between">
         <div>
@@ -3746,6 +3818,59 @@ function wireMainEvents() {
   });
 
   // Today events
+  APP_ROOT.querySelectorAll('[data-today-sub]').forEach((b) => {
+    b.onclick = () => { state.todaySubTab = b.dataset.todaySub; render(); };
+  });
+  APP_ROOT.querySelector('#btn-today-new-note')?.addEventListener('click', () => {
+    state.activeOverlay = { type: 'note', noteId: null };
+    render();
+  });
+  const noteSearchEl = APP_ROOT.querySelector('#today-note-search');
+  if (noteSearchEl) {
+    noteSearchEl.oninput = () => {
+      state.noteSearchQuery = noteSearchEl.value;
+      const pos = noteSearchEl.selectionStart;
+      render();
+      const restored = APP_ROOT.querySelector('#today-note-search');
+      if (restored) {
+        restored.focus();
+        try { restored.setSelectionRange(pos, pos); } catch {}
+      }
+    };
+  }
+  APP_ROOT.querySelectorAll('[data-note-filter]').forEach((c) => {
+    c.onclick = () => { state.noteLabelFilter = c.dataset.noteFilter; render(); };
+  });
+  APP_ROOT.querySelectorAll('[data-today-open-note]').forEach((card) => {
+    card.onclick = (e) => {
+      if (e.target.closest('[data-today-pin-note],[data-today-del-note]')) return;
+      state.activeOverlay = { type: 'note', noteId: card.dataset.todayOpenNote };
+      render();
+    };
+  });
+  APP_ROOT.querySelectorAll('[data-today-pin-note]').forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const n = state.notes.find((x) => x.id === btn.dataset.todayPinNote);
+      if (!n) return;
+      n.isPinned = !n.isPinned;
+      n.updatedAt = Date.now();
+      await Store.putOne('notes', n);
+      render();
+    };
+  });
+  APP_ROOT.querySelectorAll('[data-today-del-note]').forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.todayDelNote;
+      const n = state.notes.find((x) => x.id === id);
+      if (!n || !confirm(`Delete note "${n.title || 'Untitled Note'}"?`)) return;
+      state.notes = state.notes.filter((x) => x.id !== id);
+      await Store.deleteOne('notes', id);
+      toast('Note deleted');
+      render();
+    };
+  });
   APP_ROOT.querySelector('#btn-toggle-group')?.addEventListener('click', () => { state.groupByLabel = !state.groupByLabel; render(); });
   APP_ROOT.querySelectorAll('[data-filter]').forEach((c) => {
     c.onclick = () => { state.labelFilter = c.dataset.filter; render(); };

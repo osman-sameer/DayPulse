@@ -1577,6 +1577,7 @@ private fun DayPulseRoot(
                             AppTab.TODAY -> TodayTasksScreen(
                                 todayDate = todayDate,
                                 tasks = todayTasks,
+                                notes = notes,
                                 selectedLabelFilter = selectedLabelFilter,
                                 groupByLabel = groupByLabel,
                                 onSelectLabelFilter = viewModel::selectLabelFilter,
@@ -1599,6 +1600,19 @@ private fun DayPulseRoot(
                                     onEnsureNotificationPermission()
                                     viewModel.seedSampleTasks()
                                     showQuickSnackbar("Sample Simple & Complex tasks added")
+                                },
+                                onOpenNote = { note ->
+                                    dismissSnackbar()
+                                    activeOverlay = ActiveOverlay.NoteEditor(note, returnToList = false)
+                                },
+                                onCreateNewNote = {
+                                    dismissSnackbar()
+                                    activeOverlay = ActiveOverlay.NoteEditor(null, returnToList = false)
+                                },
+                                onTogglePinNote = { id, pinned -> viewModel.togglePinNote(id, pinned) },
+                                onDeleteNote = { id ->
+                                    viewModel.deleteNote(id)
+                                    showQuickSnackbar("Note deleted")
                                 }
                             )
 

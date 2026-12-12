@@ -500,17 +500,22 @@ const PLATES = [
   {
     file: '03_today_tasks.png',
     html: wrapHtml(
-      'Tab 3: Today\'s Tasks — Simple Checklists & Complex Focus Tracking',
-      'Live daily progress hero card, label filtering, grouped sections, and real-time Productive vs. Idle telemetry',
-      'TASK EXECUTION',
+      'Tab 3: Today — Split Between Today\'s Tasks & All Saved Notes',
+      'Segmented switcher uniting daily Simple/Complex task tracking with searchable, pinnable All Saved Notes',
+      'TODAY & NOTES',
       `
       <div class="phone" style="width:340px;">
         <div class="screen">
           <div class="status-bar"><span>11:20</span><span>5G  94%</span></div>
           <div class="app-body">
+            <!-- Segmented Today's Tasks | All Notes Split -->
+            <div style="background:#e2e8f0;border-radius:12px;padding:3px;display:grid;grid-template-columns:1fr 1fr;gap:3px;position:relative;">
+              <span class="pin" style="top:-8px;right:-4px;">1</span>
+              <div style="background:#fff;border-radius:9px;padding:5px;text-align:center;font-size:10px;font-weight:800;color:#3B5BDB;box-shadow:0 1px 2px rgba(0,0,0,0.06);">Today's Tasks <span style="background:#eef2ff;color:#3B5BDB;border-radius:99px;padding:0 5px;font-size:8.5px;">6</span></div>
+              <div style="padding:5px;text-align:center;font-size:10px;font-weight:700;color:#475569;">All Notes <span style="background:rgba(71,85,105,0.14);color:#475569;border-radius:99px;padding:0 5px;font-size:8.5px;">8</span></div>
+            </div>
             <!-- Hero Summary -->
-            <div style="background:linear-gradient(135deg,#3B5BDB,#4c6ef5);color:#fff;border-radius:16px;padding:11px 12px;position:relative;">
-              <span class="pin" style="top:-6px;right:8px;">1</span>
+            <div style="background:linear-gradient(135deg,#3B5BDB,#4c6ef5);color:#fff;border-radius:16px;padding:10px 12px;position:relative;">
               <div class="between">
                 <div>
                   <div style="font-size:10px;opacity:0.85;font-weight:600;">TODAY'S PROGRESS</div>
@@ -582,7 +587,7 @@ const PLATES = [
       </div>
 
       <div class="callouts">
-        <div class="callout"><div class="num">1</div><div><h4>Hero Daily Summary Card</h4><p>Aggregates completion percentage, finished count, running tasks, and total <strong>Productive vs. Idle</strong> minutes across all Complex tasks for today.</p></div></div>
+        <div class="callout"><div class="num">1</div><div><h4>Today's Tasks | All Notes Split Switcher</h4><p>Instantly toggle between <strong>Today's Tasks</strong> (hero summary, completion %, Productive vs. Idle stats) and <strong>All Notes</strong> (every saved rich-text note with search, label filters, pin/unpin, delete, and 1-tap editing — without opening New Note first).</p></div></div>
         <div class="callout"><div class="num violet">2</div><div><h4>Label Filter Bar & Grouped / List Toggle</h4><p>Filter tasks by Health, Work, Groceries/Errands, Personal, Fitness, Study, or custom labels. Switch instantly between <strong>Grouped by Label</strong> sections and a flat chronological list.</p></div></div>
         <div class="callout"><div class="num teal">3</div><div><h4>Simple Task Card (One-Tap Toggle)</h4><p>Built for lightweight habits (meds, calls, errands). No timer clutter — shows scheduled reminder times and a full-width <strong>Mark as Done / Completed</strong> button.</p></div></div>
         <div class="callout"><div class="num amber">4</div><div><h4>Complex Task Telemetry & Manual Log</h4><p>Automatically tracks <strong>Productive Time</strong> while running, <strong>Idle Time</strong> while paused, and calculates <strong>Focus %</strong>. Tap <em>Log Time</em> anytime to manually adjust logged minutes.</p></div></div>
