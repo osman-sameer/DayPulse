@@ -35,6 +35,7 @@ const state = {
   todaySubTab: 'tasks', // tasks | notes
   noteSearchQuery: '',
   noteLabelFilter: 'ALL',
+  stickerTrayOpen: false,
   discoverUsers: [],
   discoverLoaded: false,
   discoverLoading: false,
@@ -1140,7 +1141,139 @@ function inferMimeType(fileName, rawMime) {
   return map[ext] || clean || 'application/octet-stream';
 }
 
-async function sendEncryptedMediaFile(targetId, isGroup, file, chatTypeOverride = null, durationMs = 0) {
+const BUILT_IN_STICKERS = [
+  { id: 'haha', emoji: '😂', label: 'HAHA!', a: '#FFD43B', b: '#FF922B' },
+  { id: 'love', emoji: '❤️', label: 'LOVE', a: '#FF6B6B', b: '#E64980' },
+  { id: 'fire', emoji: '🔥', label: 'FIRE', a: '#FF922B', b: '#FA5252' },
+  { id: 'party', emoji: '🎉', label: 'PARTY', a: '#7950F2', b: '#EC4899' },
+  { id: 'nice', emoji: '👍', label: 'NICE!', a: '#3B5BDB', b: '#228BE6' },
+  { id: 'yay', emoji: '🙌', label: 'YAY!', a: '#12B886', b: '#0CA678' },
+  { id: 'adore', emoji: '😍', label: 'ADORE', a: '#F06595', b: '#FF6B6B' },
+  { id: 'celebrate', emoji: '🥳', label: 'WOO!', a: '#9C36B5', b: '#F783AC' },
+  { id: 'mindblown', emoji: '🤯', label: 'WHOA!', a: '#FA5252', b: '#F59F00' },
+  { id: 'cool', emoji: '😎', label: 'COOL', a: '#1C7ED6', b: '#15AABF' },
+  { id: 'please', emoji: '🥺', label: 'PLS?', a: '#748FFC', b: '#9775FA' },
+  { id: 'thanks', emoji: '🙏', label: 'THANKS', a: '#20C997', b: '#38D9A9' },
+  { id: 'hundred', emoji: '💯', label: '100%', a: '#E03131', b: '#FF6B6B' },
+  { id: 'rocket', emoji: '🚀', label: "LET'S GO", a: '#4C6EF5', b: '#7950F2' },
+  { id: 'coffee', emoji: '☕', label: 'COFFEE', a: '#B08968', b: '#7F5539' },
+  { id: 'hearthands', emoji: '🫶', label: 'THANK U', a: '#F783AC', b: '#FF8787' },
+  { id: 'sparkle', emoji: '✨', label: 'MAGIC', a: '#FAB005', b: '#9775FA' },
+  { id: 'sleepy', emoji: '😴', label: 'ZZZ', a: '#5C7CFA', b: '#364FC7' },
+  { id: 'hmm', emoji: '🤔', label: 'HMM...', a: '#F59F00', b: '#E67700' },
+  { id: 'strong', emoji: '💪', label: 'GOT THIS', a: '#0CA678', b: '#2B8A3E' },
+  { id: 'bravo', emoji: '👏', label: 'BRAVO', a: '#228BE6', b: '#12B886' },
+  { id: 'star', emoji: '🌟', label: 'STAR', a: '#FFD43B', b: '#F59F00' },
+  { id: 'pizza', emoji: '🍕', label: 'PIZZA?', a: '#FF922B', b: '#E8590C' },
+  { id: 'winner', emoji: '🏆', label: 'WINNER', a: '#FAB005', b: '#D9480F' }
+];
+
+function isStandaloneGifOrStickerUrl(rawText) {
+  const t = String(rawText || '').trim();
+  if (!t || /\s/.test(t) || !/^https?:\/\//i.test(t)) return false;
+  try {
+    const u = new URL(t);
+    const host = u.hostname.toLowerCase();
+    const path = u.pathname.toLowerCase();
+    if (path.endsWith('.gif') || path.endsWith('.webp')) return true;
+    if (host === 'tenor.com' || host.endsWith('.tenor.com')
+      || host === 'giphy.com' || host.endsWith('.giphy.com')
+      || host === 'gph.is') return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function renderBuiltInStickerPngFile(sticker) {
+  const size = 384;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const cx = size / 2;
+  const cy = size * 0.44;
+  const r = size * 0.36;
+
+  // White die-cut backing
+  ctx.save();
+  ctx.shadowColor = 'rgba(15,23,42,0.32)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Gradient circle
+  const grad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+  grad.addColorStop(0, sticker.a);
+  grad.addColorStop(1, sticker.b);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Emoji
+  ctx.font = '156px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(sticker.emoji, cx, cy + 6);
+
+  // Label pill ribbon
+  const pw = size * 0.66;
+  const ph = 64;
+  const px = cx - pw / 2;
+  const py = size - ph - 18;
+  const drawRoundRect = (x, y, w, h, rad) => {
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.shadowColor = 'rgba(15,23,42,0.28)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#ffffff';
+  drawRoundRect(px - 6, py - 6, pw + 12, ph + 12, 38);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#0f172a';
+  drawRoundRect(px, py, pw, ph, 32);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 34px system-ui,-apple-system,Segoe UI,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(sticker.label, cx, py + ph / 2 + 1);
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return null;
+  return new File([blob], `sticker_${sticker.id}.png`, { type: 'image/png' });
+}
+
+async function fetchGifUrlAsFile(rawUrl) {
+  try {
+    const resp = await apiFetch(`/api/gif-fetch?url=${encodeURIComponent(rawUrl)}`);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    if (!blob || blob.size <= 0) return null;
+    const mime = blob.type || resp.headers.get('Content-Type') || 'image/gif';
+    const fname = resp.headers.get('X-DayPulse-Filename') || `gif_${Date.now()}.${mime.includes('webp') ? 'webp' : 'gif'}`;
+    return new File([blob], fname, { type: mime });
+  } catch {
+    return null;
+  }
+}
+
+async function sendEncryptedMediaFile(targetId, isGroup, file, chatTypeOverride = null, durationMs = 0, isSticker = false) {
   const acc = state.settings.account;
   const msgId = crypto.randomUUID();
   const mime = inferMimeType(file.name, file.type);
@@ -1150,6 +1283,9 @@ async function sendEncryptedMediaFile(targetId, isGroup, file, chatTypeOverride 
         : mime.startsWith('audio/') ? 'SHARED_VOICE_NOTE'
           : 'SHARED_FILE'
   );
+  const effectiveSticker = Boolean(isSticker)
+    || mime === 'image/webp'
+    || String(file.name || '').toLowerCase().startsWith('sticker_');
   const meta = {
     fileName: file.name || `media_${Date.now()}`,
     mimeType: mime,
@@ -1157,9 +1293,10 @@ async function sendEncryptedMediaFile(targetId, isGroup, file, chatTypeOverride 
     localPath: '',
     thumbnailPath: '',
     durationMs,
-    caption: ''
+    caption: effectiveSticker ? 'STICKER' : ''
   };
-  const bodyLabel = chatType === 'SHARED_IMAGE' ? `Photo: ${meta.fileName}`
+  const bodyLabel = chatType === 'SHARED_IMAGE'
+    ? (effectiveSticker ? 'Sticker' : (mime === 'image/gif' || meta.fileName.toLowerCase().endsWith('.gif') ? `GIF: ${meta.fileName}` : `Photo: ${meta.fileName}`))
     : chatType === 'SHARED_VIDEO' ? `Video: ${meta.fileName}`
       : chatType === 'SHARED_VOICE_NOTE' ? `Voice Note (${Math.round(durationMs / 1000)}s)`
         : `File: ${meta.fileName}`;
@@ -2532,14 +2669,28 @@ function renderChatThreadOverlay(root, targetId, isGroup) {
         ${isGroup ? `<button class="attach-tile" id="att-rem"><span>⏰</span>Reminder</button>` : ''}
       </div>` : ''}
 
+      ${state.stickerTrayOpen ? `<div class="card" style="padding:10px;margin-bottom:8px;">
+        <div class="between" style="margin-bottom:8px;">
+          <strong style="font-size:12.5px;">DayPulse Stickers</strong>
+          <span style="font-size:11px;color:var(--primary);">Paste GIFs/Stickers or Tenor/Giphy links!</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-height:190px;overflow-y:auto;">
+          ${BUILT_IN_STICKERS.map((s) => `<button type="button" class="btn btn-ghost" data-send-sticker="${s.id}" style="flex-direction:column;gap:3px;padding:7px 4px;border:1px solid var(--border);border-radius:12px;">
+            <span style="width:36px;height:36px;border-radius:99px;background:linear-gradient(135deg,${s.a},${s.b});display:flex;align-items:center;justify-content:center;font-size:20px;">${s.emoji}</span>
+            <span style="font-size:10px;font-weight:800;">${esc(s.label)}</span>
+          </button>`).join('')}
+        </div>
+      </div>` : ''}
+
       ${state.editingMsg ? `<div class="between" style="background:color-mix(in srgb,var(--primary) 12%,transparent);padding:6px 10px;border-radius:10px;margin-bottom:6px;font-size:12px;">
         <span>✎ Editing message (5m window)</span>
         <button class="btn btn-ghost btn-sm" id="btn-cancel-edit">✕</button>
       </div>` : ''}
 
-      <div class="row">
+      <div class="row" style="gap:6px;">
         <button class="btn btn-ghost btn-icon" id="btn-toggle-attach">${state.attachTrayOpen ? '✕' : '+'}</button>
-        <input class="input grow" id="chat-input" placeholder="${state.editingMsg ? 'Edit your message...' : 'Message...'}" value="${esc(state.editingMsg ? state.editingMsg.bodyText : '')}" />
+        <button class="btn btn-ghost btn-icon" id="btn-toggle-stickers" title="Stickers & GIFs">${state.stickerTrayOpen ? '✕' : '😊'}</button>
+        <input class="input grow" id="chat-input" placeholder="${state.editingMsg ? 'Edit your message...' : 'Message, GIF, or sticker...'}" value="${esc(state.editingMsg ? state.editingMsg.bodyText : '')}" />
         <button class="btn btn-primary btn-icon" id="btn-send-msg">${state.editingMsg ? '✓' : '➤'}</button>
       </div>
       <input type="file" id="hidden-media-input" accept="image/*,video/*" class="hidden" />
@@ -2584,8 +2735,19 @@ function renderChatThreadOverlay(root, targetId, isGroup) {
   });
 
   // Event listeners
-  root.querySelector('#ov-back').onclick = () => { state.attachTrayOpen = false; state.editingMsg = null; state.activeOverlay = null; render(); };
-  root.querySelector('#btn-toggle-attach').onclick = () => { state.attachTrayOpen = !state.attachTrayOpen; render(); };
+  root.querySelector('#ov-back').onclick = () => { state.attachTrayOpen = false; state.stickerTrayOpen = false; state.editingMsg = null; state.activeOverlay = null; render(); };
+  root.querySelector('#btn-toggle-attach').onclick = () => { state.stickerTrayOpen = false; state.attachTrayOpen = !state.attachTrayOpen; render(); };
+  root.querySelector('#btn-toggle-stickers').onclick = () => { state.attachTrayOpen = false; state.stickerTrayOpen = !state.stickerTrayOpen; render(); };
+  root.querySelectorAll('[data-send-sticker]').forEach((btn) => {
+    btn.onclick = async () => {
+      const st = BUILT_IN_STICKERS.find((x) => x.id === btn.dataset.sendSticker);
+      if (!st) return;
+      state.stickerTrayOpen = false;
+      render();
+      const file = await renderBuiltInStickerPngFile(st);
+      if (file) await sendEncryptedMediaFile(targetId, isGroup, file, 'SHARED_IMAGE', 0, true);
+    };
+  });
   const cancelEdit = root.querySelector('#btn-cancel-edit');
   if (cancelEdit) cancelEdit.onclick = () => { state.editingMsg = null; render(); };
   const stopLiveBtn = root.querySelector('#btn-stop-live');
@@ -2652,6 +2814,7 @@ function renderChatThreadOverlay(root, targetId, isGroup) {
     const txt = inputEl.value.trim();
     if (!txt) return;
     state.attachTrayOpen = false;
+    state.stickerTrayOpen = false;
     if (state.editingMsg) {
       const targetEdit = state.editingMsg;
       state.editingMsg = null;
@@ -2659,11 +2822,47 @@ function renderChatThreadOverlay(root, targetId, isGroup) {
       return;
     }
     inputEl.value = '';
+    if (isStandaloneGifOrStickerUrl(txt)) {
+      toast('Fetching animated GIF...');
+      const gifFile = await fetchGifUrlAsFile(txt);
+      if (gifFile) {
+        const isWebpSticker = gifFile.type === 'image/webp' && txt.toLowerCase().includes('sticker');
+        await sendEncryptedMediaFile(targetId, isGroup, gifFile, 'SHARED_IMAGE', 0, isWebpSticker);
+        return;
+      }
+    }
     if (isGroup) await sendGroupMessage(targetId, 'TEXT', txt);
     else await send1to1Message(targetId, 'TEXT', txt);
   }
   root.querySelector('#btn-send-msg').onclick = handleSend;
   inputEl.onkeydown = (e) => { if (e.key === 'Enter') handleSend(); };
+  inputEl.addEventListener('paste', async (e) => {
+    const cd = e.clipboardData;
+    if (!cd) return;
+    let imgFile = null;
+    if (cd.files && cd.files.length > 0) {
+      imgFile = Array.from(cd.files).find((f) => String(f.type || '').startsWith('image/'));
+    }
+    if (!imgFile && cd.items) {
+      for (const it of Array.from(cd.items)) {
+        if (it.kind === 'file' && String(it.type || '').startsWith('image/')) {
+          imgFile = it.getAsFile();
+          if (imgFile) break;
+        }
+      }
+    }
+    if (imgFile) {
+      e.preventDefault();
+      state.attachTrayOpen = false;
+      state.stickerTrayOpen = false;
+      const ext = imgFile.type === 'image/gif' ? 'gif' : imgFile.type === 'image/webp' ? 'webp' : imgFile.type === 'image/png' ? 'png' : 'jpg';
+      const namedFile = imgFile.name && imgFile.name !== 'image.png'
+        ? imgFile
+        : new File([imgFile], `${ext === 'gif' ? 'gif' : ext === 'webp' ? 'sticker' : 'image'}_${Date.now()}.${ext}`, { type: imgFile.type });
+      const isSticker = namedFile.type === 'image/webp' || namedFile.name.toLowerCase().startsWith('sticker_');
+      await sendEncryptedMediaFile(targetId, isGroup, namedFile, 'SHARED_IMAGE', 0, isSticker);
+    }
+  });
 
   // Tap any text message (incoming or outgoing) for Copy, Forward, and Edit (5m window)
   root.querySelectorAll('[data-text-msg]').forEach((el) => {
@@ -2749,8 +2948,24 @@ async function hydrateBubbleMedia(root, msg) {
   }
   if (!url) return;
   const meta = Proto.decodeSharedMedia(msg.payloadJson) || {};
+  const lowerName = String(meta.fileName || '').toLowerCase();
+  const lowerMime = String(meta.mimeType || '').toLowerCase();
+  const isSticker = String(meta.caption || '').toUpperCase() === 'STICKER'
+    || lowerName.startsWith('sticker_')
+    || lowerMime === 'image/webp'
+    || lowerName.endsWith('.webp');
+  const isGif = lowerMime === 'image/gif' || lowerName.endsWith('.gif');
   if (msg.messageType === 'SHARED_IMAGE') {
-    slot.innerHTML = `<img src="${url}" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;cursor:pointer;" onclick="window.open('${url}','_blank')" />`;
+    if (isSticker) {
+      slot.innerHTML = `<img src="${url}" alt="Sticker" style="width:156px;height:156px;object-fit:contain;background:transparent;cursor:pointer;display:block;" onclick="window.open('${url}','_blank')" />`;
+    } else if (isGif) {
+      slot.innerHTML = `<div style="position:relative;display:inline-block;width:100%;">
+        <img src="${url}" alt="GIF" style="width:100%;max-height:230px;object-fit:cover;border-radius:10px;cursor:pointer;display:block;" onclick="window.open('${url}','_blank')" />
+        <span style="position:absolute;top:6px;left:6px;background:rgba(0,0,0,0.68);color:#fff;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;">GIF</span>
+      </div>`;
+    } else {
+      slot.innerHTML = `<img src="${url}" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;cursor:pointer;" onclick="window.open('${url}','_blank')" />`;
+    }
   } else if (msg.messageType === 'SHARED_VIDEO') {
     slot.innerHTML = `<video src="${url}" controls playsinline style="width:100%;max-height:220px;border-radius:10px;"></video>`;
   } else if (msg.messageType === 'SHARED_VOICE_NOTE') {
@@ -2767,7 +2982,15 @@ function renderChatBubbleHtml(m, isGroup) {
   let content = '';
 
   if (m.messageType === 'TEXT') {
-    content = `<div class="bubble-text">${esc(m.bodyText)}</div>`;
+    const rawTxt = String(m.bodyText || '').trim();
+    if (/^https?:\/\/\S+\.(gif|webp)(\?\S*)?$/i.test(rawTxt)) {
+      content = `<div style="position:relative;">
+        <img src="${esc(rawTxt)}" alt="GIF" style="width:100%;max-width:240px;max-height:220px;object-fit:cover;border-radius:10px;display:block;" />
+        <span style="position:absolute;top:6px;left:6px;background:rgba(0,0,0,0.68);color:#fff;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;">GIF</span>
+      </div>`;
+    } else {
+      content = `<div class="bubble-text">${esc(m.bodyText)}</div>`;
+    }
   } else if (m.messageType === 'SHARED_TASK') {
     const p = Proto.decodeSharedTask(m.payloadJson);
     content = `<div class="bubble-tag">${dirLabel} Task</div>

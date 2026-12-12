@@ -72,6 +72,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DoneAll
@@ -177,6 +178,8 @@ import com.daypulse.app.data.model.SharedMediaPayload
 import com.daypulse.app.data.model.VipStatus
 import com.daypulse.app.domain.RichTextEngine
 import com.daypulse.app.domain.TaskScheduleEngine
+import com.daypulse.app.messaging.DayPulseSticker
+import com.daypulse.app.messaging.StagedRichMedia
 import com.daypulse.app.messaging.VoiceNoteRecorder
 import com.daypulse.app.ui.components.BuiltInImageViewerDialog
 import com.daypulse.app.ui.components.BuiltInVideoPlayerDialog
@@ -185,7 +188,9 @@ import com.daypulse.app.ui.components.InteractiveOsmMapView
 import com.daypulse.app.ui.components.LocationMapViewerDialog
 import com.daypulse.app.ui.components.LocationShareDialog
 import com.daypulse.app.ui.components.MapPinMarker
+import com.daypulse.app.ui.components.RichMediaChatInputField
 import com.daypulse.app.ui.components.RichTextRenderer
+import com.daypulse.app.ui.components.StickerPickerTray
 import com.daypulse.app.ui.components.VipWallpaperPickerDialog
 import com.daypulse.app.ui.components.openCoordinatesInExternalMaps
 import com.daypulse.app.ui.theme.AmberPaused
@@ -225,6 +230,8 @@ fun ChatThreadScreen(
     openReminderComposerInitially: Boolean = false,
     onBack: () -> Unit,
     onSendText: (String) -> Unit,
+    onSendRichMedia: (StagedRichMedia) -> Unit = {},
+    onSendBuiltInSticker: (DayPulseSticker) -> Unit = {},
     onEditText: (messageId: String, newText: String) -> Unit = { _, _ -> },
     onForwardText: (text: String, peerIds: List<String>, groupIds: List<String>) -> Unit = { _, _, _ -> },
     onSendVoiceNote: (rawAudioFile: File, durationMs: Long) -> Unit = { _, _ -> },
@@ -259,6 +266,7 @@ fun ChatThreadScreen(
     var editingMessage by remember { mutableStateOf<ChatMessageEntity?>(null) }
     var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showAttachmentTray by remember { mutableStateOf(false) }
+    var showStickerTray by remember { mutableStateOf(false) }
     var showTaskPicker by remember { mutableStateOf(false) }
     var showNotePicker by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
@@ -822,6 +830,15 @@ fun ChatThreadScreen(
                             }
                         }
                     } else {
+                        AnimatedVisibility(visible = showStickerTray) {
+                            StickerPickerTray(
+                                onSelectSticker = { sticker ->
+                                    showStickerTray = false
+                                    onSendBuiltInSticker(sticker)
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -829,9 +846,12 @@ fun ChatThreadScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
-                                onClick = { showAttachmentTray = !showAttachmentTray },
+                                onClick = {
+                                    showStickerTray = false
+                                    showAttachmentTray = !showAttachmentTray
+                                },
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(42.dp)
                                     .clip(CircleShape)
                                     .background(
                                         if (showAttachmentTray) MaterialTheme.colorScheme.primaryContainer
@@ -847,18 +867,40 @@ fun ChatThreadScreen(
                                         .rotate(attachRotation)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            OutlinedTextField(
+                            Spacer(modifier = Modifier.width(6.dp))
+                            IconButton(
+                                onClick = {
+                                    showAttachmentTray = false
+                                    showStickerTray = !showStickerTray
+                                },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (showStickerTray) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEmotions,
+                                    contentDescription = if (showStickerTray) "Close stickers" else "Stickers & GIFs",
+                                    tint = if (showStickerTray) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            RichMediaChatInputField(
                                 value = messageInput,
                                 onValueChange = { messageInput = it },
-                                placeholder = {
-                                    Text(if (editingMessage != null) "Edit your message..." else "Message ${friend.displayName}...")
+                                placeholder = if (editingMessage != null) "Edit your message..." else "Message ${friend.displayName}...",
+                                onReceiveRichMedia = { staged ->
+                                    showAttachmentTray = false
+                                    showStickerTray = false
+                                    onSendRichMedia(staged)
                                 },
-                                maxLines = 4,
-                                shape = RoundedCornerShape(22.dp),
                                 modifier = Modifier.weight(1f)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             val hasText = messageInput.trim().isNotEmpty()
                             val isEditingNow = editingMessage != null
                             IconButton(
@@ -873,9 +915,11 @@ fun ChatThreadScreen(
                                         }
                                     } else if (hasText) {
                                         showAttachmentTray = false
+                                        showStickerTray = false
                                         onSendText(messageInput.trim())
                                         messageInput = ""
                                     } else {
+                                        showStickerTray = false
                                         requestOrStartVoiceRecording()
                                     }
                                 },
@@ -1619,14 +1663,16 @@ internal fun ChatMessageBubble(
                             MeshProtocol.decodeSharedMedia(message.payloadJson)
                         }
                         if (payload != null) {
-                            Text(
-                                text = if (isOutgoing) (if (payload.isGif) "↗ Sent GIF" else "↗ Sent Photo")
-                                    else (if (payload.isGif) "↙ Received GIF" else "↙ Received Photo"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = bubbleSubText,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            if (!payload.isSticker) {
+                                Text(
+                                    text = if (isOutgoing) (if (payload.isGif) "↗ Sent GIF" else "↗ Sent Photo")
+                                        else (if (payload.isGif) "↙ Received GIF" else "↙ Received Photo"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = bubbleSubText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
                             SharedImageBubbleContent(
                                 media = payload,
                                 bubbleText = bubbleText,
@@ -2444,45 +2490,57 @@ private fun SharedImageBubbleContent(
     val fileExists = remember(media.localPath) {
         media.localPath.isNotBlank() && File(media.localPath).exists()
     }
-    val readableGifFile by produceState<File?>(initialValue = null, media.localPath) {
-        value = if (fileExists && media.isGif) {
+    val readableAnimatedFile by produceState<File?>(initialValue = null, media.localPath, media.isAnimatedCapable) {
+        value = if (fileExists && media.isAnimatedCapable) {
             withContext(Dispatchers.IO) {
                 ChatMediaStorage.obtainReadableFile(context, media.localPath, media.fileName)
             }
         } else null
     }
-    val bitmap by produceState<Bitmap?>(initialValue = null, media.localPath) {
-        value = if (fileExists && !media.isGif) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, media.localPath, media.isAnimatedCapable) {
+        value = if (fileExists && (!media.isAnimatedCapable || Build.VERSION.SDK_INT < Build.VERSION_CODES.P)) {
             withContext(Dispatchers.IO) {
                 ChatMediaStorage.decodeSampledBitmap(context, media.localPath, maxDim = 640)
             }
         } else null
     }
 
+    val isSticker = media.isSticker
+    val boxWidth = if (isSticker) 164.dp else 236.dp
+    val boxHeight = if (isSticker) 164.dp else 176.dp
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier = Modifier
-                .width(236.dp)
-                .height(176.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black.copy(alpha = 0.14f))
+                .width(boxWidth)
+                .height(boxHeight)
+                .clip(RoundedCornerShape(if (isSticker) 14.dp else 12.dp))
+                .background(if (isSticker) Color.Transparent else Color.Black.copy(alpha = 0.14f))
                 .clickable(enabled = fileExists) { onClickPreview() },
             contentAlignment = Alignment.Center
         ) {
             when {
-                readableGifFile != null && media.isGif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
-                    val gifTarget = readableGifFile!!
+                readableAnimatedFile != null && media.isAnimatedCapable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
+                    val animTarget = readableAnimatedFile!!
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             ImageView(ctx).apply {
-                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                scaleType = if (isSticker) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+                            }
+                        },
+                        update = { view ->
+                            view.scaleType = if (isSticker) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+                            if (view.tag != animTarget.absolutePath) {
+                                view.tag = animTarget.absolutePath
                                 runCatching {
-                                    val src = ImageDecoder.createSource(gifTarget)
+                                    val src = ImageDecoder.createSource(animTarget)
                                     val drawable = ImageDecoder.decodeDrawable(src)
-                                    setImageDrawable(drawable)
+                                    view.setImageDrawable(drawable)
                                     (drawable as? AnimatedImageDrawable)?.start()
                                 }
+                            } else {
+                                (view.drawable as? AnimatedImageDrawable)?.let { if (!it.isRunning) it.start() }
                             }
                         }
                     )
@@ -2492,7 +2550,7 @@ private fun SharedImageBubbleContent(
                     Image(
                         bitmap = bitmap!!.asImageBitmap(),
                         contentDescription = media.fileName,
-                        contentScale = ContentScale.Crop,
+                        contentScale = if (isSticker) ContentScale.Fit else ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -2507,7 +2565,7 @@ private fun SharedImageBubbleContent(
                 }
             }
 
-            if (media.isGif) {
+            if (media.isGif && !isSticker) {
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -2526,30 +2584,32 @@ private fun SharedImageBubbleContent(
             }
         }
 
-        Row(
-            modifier = Modifier.width(236.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "${media.fileName} • ${MeshProtocol.formatFileSize(media.fileSizeBytes)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = bubbleSubText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (fileExists) {
-                IconButton(
-                    onClick = onSave,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Download,
-                        contentDescription = "Save to Gallery",
-                        tint = bubbleText,
-                        modifier = Modifier.size(16.dp)
-                    )
+        if (!isSticker) {
+            Row(
+                modifier = Modifier.width(236.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${media.fileName} • ${MeshProtocol.formatFileSize(media.fileSizeBytes)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = bubbleSubText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (fileExists) {
+                    IconButton(
+                        onClick = onSave,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "Save to Gallery",
+                            tint = bubbleText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }

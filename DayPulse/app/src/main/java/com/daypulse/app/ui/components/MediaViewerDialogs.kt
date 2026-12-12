@@ -104,15 +104,15 @@ fun BuiltInImageViewerDialog(
     onSaveToGallery: () -> Unit
 ) {
     val context = LocalContext.current
-    val readableGifFile by produceState<File?>(initialValue = null, media.localPath) {
-        value = if (media.isGif && media.localPath.isNotBlank() && File(media.localPath).exists()) {
+    val readableGifFile by produceState<File?>(initialValue = null, media.localPath, media.isAnimatedCapable) {
+        value = if (media.isAnimatedCapable && media.localPath.isNotBlank() && File(media.localPath).exists()) {
             withContext(Dispatchers.IO) {
                 ChatMediaStorage.obtainReadableFile(context, media.localPath, media.fileName)
             }
         } else null
     }
-    val fullBitmap by produceState<Bitmap?>(initialValue = null, media.localPath) {
-        value = if (!media.isGif && media.localPath.isNotBlank() && File(media.localPath).exists()) {
+    val fullBitmap by produceState<Bitmap?>(initialValue = null, media.localPath, media.isAnimatedCapable) {
+        value = if ((!media.isAnimatedCapable || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) && media.localPath.isNotBlank() && File(media.localPath).exists()) {
             withContext(Dispatchers.IO) {
                 ChatMediaStorage.decodeSampledBitmap(context, media.localPath, maxDim = 2048)
             }
@@ -180,17 +180,22 @@ fun BuiltInImageViewerDialog(
                         }
 
                     when {
-                        media.isGif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && readableGifFile != null -> {
+                        media.isAnimatedCapable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && readableGifFile != null -> {
                             val gifTarget = readableGifFile!!
                             AndroidView(
                                 modifier = zoomModifier,
                                 factory = { ctx ->
                                     ImageView(ctx).apply {
                                         scaleType = ImageView.ScaleType.FIT_CENTER
+                                    }
+                                },
+                                update = { view ->
+                                    if (view.tag != gifTarget.absolutePath) {
+                                        view.tag = gifTarget.absolutePath
                                         runCatching {
                                             val src = ImageDecoder.createSource(gifTarget)
                                             val drawable = ImageDecoder.decodeDrawable(src)
-                                            setImageDrawable(drawable)
+                                            view.setImageDrawable(drawable)
                                             (drawable as? AnimatedImageDrawable)?.start()
                                         }
                                     }

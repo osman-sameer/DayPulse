@@ -200,6 +200,51 @@ object ChatMediaStorage {
     }
 
     /**
+     * Seals a staged local plaintext file (e.g., keyboard GIF/sticker, downloaded GIF URL, or built-in sticker)
+     * into encrypted-at-rest chat_media/ while warming the view cache for immediate playback.
+     */
+    fun sealLocalPlainFileToChatMedia(
+        context: Context,
+        plainTempFile: File,
+        messageId: String,
+        originalFileName: String,
+        mimeType: String,
+        isSticker: Boolean = false
+    ): PreparedChatMedia? {
+        val extFromMime = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "gif"
+        val resolvedName = sanitizeFileName(originalFileName, fallbackExt = extFromMime)
+        val sealed = sealIncomingPlainFileAtRest(
+            context = context,
+            plainTempFile = plainTempFile,
+            messageId = messageId,
+            originalFileName = resolvedName
+        ) ?: return null
+        val (destFile, plainBytes) = sealed
+        val messageType = classifyMessageType(mimeType, resolvedName)
+        var thumbPath = ""
+        var durationMs = 0L
+        if (messageType == ChatMessageType.SHARED_VIDEO) {
+            val meta = generateVideoThumbnailAndDuration(context, destFile, messageId)
+            thumbPath = meta.first
+            durationMs = meta.second
+        }
+        val payload = SharedMediaPayload(
+            fileName = resolvedName,
+            mimeType = mimeType,
+            fileSizeBytes = plainBytes,
+            localPath = destFile.absolutePath,
+            thumbnailPath = thumbPath,
+            durationMs = durationMs,
+            caption = if (isSticker) "STICKER" else ""
+        )
+        return PreparedChatMedia(
+            messageType = messageType,
+            payload = payload,
+            file = destFile
+        )
+    }
+
+    /**
      * Seals a newly recorded voice note (.m4a) into encrypted-at-rest storage while warming
      * the transient media_view cache for instant playback.
      */

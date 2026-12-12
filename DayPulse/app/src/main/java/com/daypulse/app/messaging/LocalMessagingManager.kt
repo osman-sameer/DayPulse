@@ -597,6 +597,13 @@ class LocalMessagingManager(
     suspend fun sendGroupTextMessage(groupId: String, text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        if (GifAndStickerHelper.isStandaloneGifOrStickerUrl(clean)) {
+            val downloaded = GifAndStickerHelper.downloadGifFromUrl(appContext, clean)
+            if (downloaded != null) {
+                sendGroupStagedRichMedia(groupId, downloaded)
+                return
+            }
+        }
         queueAndFanOutGroupMessage(
             groupId = groupId,
             type = ChatMessageType.TEXT,
@@ -784,7 +791,11 @@ class LocalMessagingManager(
         } ?: return "Could not read file (max 150 MB)"
 
         val bodyLabel = when (prepared.messageType) {
-            ChatMessageType.SHARED_IMAGE -> if (prepared.payload.isGif) "GIF: ${prepared.payload.fileName}" else "Photo: ${prepared.payload.fileName}"
+            ChatMessageType.SHARED_IMAGE -> when {
+                prepared.payload.isSticker -> "Sticker: ${prepared.payload.fileName}"
+                prepared.payload.isGif -> "GIF: ${prepared.payload.fileName}"
+                else -> "Photo: ${prepared.payload.fileName}"
+            }
             ChatMessageType.SHARED_VIDEO -> "Video: ${prepared.payload.fileName}"
             ChatMessageType.SHARED_VOICE_NOTE -> "Voice Note (${MeshProtocol.formatDuration(prepared.payload.durationMs)})"
             else -> "File: ${prepared.payload.fileName}"
@@ -798,6 +809,56 @@ class LocalMessagingManager(
             mediaPayload = prepared.payload,
             storedAtRestFile = prepared.file
         )
+    }
+
+    suspend fun sendGroupStagedRichMedia(groupId: String, staged: StagedRichMedia): String {
+        val account = userPreferences.settings.value.account
+        if (!account.isSignedIn) {
+            runCatching { staged.file.delete() }
+            return "Sign in to send GIFs or stickers"
+        }
+        val group = chatGroupDao.getGroup(groupId) ?: run {
+            runCatching { staged.file.delete() }
+            return "Group not found"
+        }
+        val recipientIds = group.members.map { it.peerId }.filter { it != account.userId }
+        if (recipientIds.isEmpty()) {
+            runCatching { staged.file.delete() }
+            return "No other members in this group"
+        }
+        val msgId = UUID.randomUUID().toString()
+        val prepared = withContext(Dispatchers.IO) {
+            ChatMediaStorage.sealLocalPlainFileToChatMedia(
+                context = appContext,
+                plainTempFile = staged.file,
+                messageId = msgId,
+                originalFileName = staged.fileName,
+                mimeType = staged.mimeType,
+                isSticker = staged.isSticker
+            )
+        } ?: return "Could not prepare GIF or sticker"
+
+        val bodyLabel = when {
+            prepared.payload.isSticker -> "Sticker"
+            prepared.payload.isGif -> "GIF: ${prepared.payload.fileName}"
+            else -> "Photo: ${prepared.payload.fileName}"
+        }
+        return saveAndFanOutGroupMedia(
+            group = group,
+            recipientIds = recipientIds,
+            msgId = msgId,
+            messageType = ChatMessageType.SHARED_IMAGE,
+            bodyLabel = bodyLabel,
+            mediaPayload = prepared.payload,
+            storedAtRestFile = prepared.file
+        )
+    }
+
+    suspend fun sendGroupBuiltInSticker(groupId: String, sticker: DayPulseSticker): String {
+        val staged = withContext(Dispatchers.IO) {
+            GifAndStickerHelper.renderBuiltInStickerFile(appContext, sticker)
+        } ?: return "Could not render sticker"
+        return sendGroupStagedRichMedia(groupId, staged)
     }
 
     suspend fun sendGroupVoiceNote(groupId: String, rawAudioFile: File, durationMs: Long): String {
@@ -1656,6 +1717,13 @@ class LocalMessagingManager(
     suspend fun sendTextMessage(peerId: String, text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        if (GifAndStickerHelper.isStandaloneGifOrStickerUrl(clean)) {
+            val downloaded = GifAndStickerHelper.downloadGifFromUrl(appContext, clean)
+            if (downloaded != null) {
+                sendStagedRichMedia(peerId, downloaded)
+                return
+            }
+        }
         queueAndSendChatMessage(
             peerId = peerId,
             type = ChatMessageType.TEXT,
@@ -2082,6 +2150,88 @@ class LocalMessagingManager(
             else ->
                 "${prepared.payload.fileName} queued • Will auto-send on reconnect"
         }
+    }
+
+    suspend fun sendStagedRichMedia(peerId: String, staged: StagedRichMedia): String {
+        val account = userPreferences.settings.value.account
+        if (!account.isSignedIn) {
+            runCatching { staged.file.delete() }
+            return "Sign in to send GIFs or stickers"
+        }
+        val msgId = UUID.randomUUID().toString()
+        val prepared = withContext(Dispatchers.IO) {
+            ChatMediaStorage.sealLocalPlainFileToChatMedia(
+                context = appContext,
+                plainTempFile = staged.file,
+                messageId = msgId,
+                originalFileName = staged.fileName,
+                mimeType = staged.mimeType,
+                isSticker = staged.isSticker
+            )
+        } ?: return "Could not prepare GIF or sticker"
+
+        val bodyLabel = when {
+            prepared.payload.isSticker -> "Sticker"
+            prepared.payload.isGif -> "GIF: ${prepared.payload.fileName}"
+            else -> "Photo: ${prepared.payload.fileName}"
+        }
+        val localPayloadJson = MeshProtocol.encodeSharedMedia(prepared.payload)
+        val wirePayloadJson = MeshProtocol.encodeSharedMedia(
+            prepared.payload.copy(localPath = "", thumbnailPath = "")
+        )
+        val entity = ChatMessageEntity(
+            id = msgId,
+            peerId = peerId,
+            senderId = account.userId,
+            direction = MessageDirection.OUTGOING,
+            messageType = ChatMessageType.SHARED_IMAGE,
+            bodyText = bodyLabel,
+            payloadJson = localPayloadJson,
+            deliveryStatus = DeliveryStatus.PENDING,
+            isRead = true,
+            createdAtEpochMs = System.currentTimeMillis()
+        )
+        chatMessageDao.upsertMessage(encryptMessageForStorage(entity))
+
+        updateTransferProgress(msgId, 0.02f)
+        val reply = try {
+            deliverMediaToFriend(
+                peerId = peerId,
+                messageId = msgId,
+                chatType = ChatMessageType.SHARED_IMAGE,
+                bodyLabel = bodyLabel,
+                realWireMetaJson = wirePayloadJson,
+                storedAtRestFile = prepared.file
+            ) { progress ->
+                updateTransferProgress(msgId, progress)
+            }
+        } finally {
+            clearTransferProgress(msgId)
+        }
+
+        val finalStatus = when {
+            reply?.envelopeType == MeshEnvelopeType.ACK -> DeliveryStatus.DELIVERED
+            reply != null -> DeliveryStatus.SENT
+            else -> DeliveryStatus.PENDING
+        }
+        chatMessageDao.updateDeliveryStatus(msgId, finalStatus)
+        val kind = when {
+            prepared.payload.isSticker -> "Sticker"
+            prepared.payload.isGif -> "GIF"
+            else -> "Image"
+        }
+        return if (finalStatus == DeliveryStatus.DELIVERED || finalStatus == DeliveryStatus.SENT) {
+            "$kind sent"
+        } else {
+            "$kind queued • Will auto-send on reconnect"
+        }
+    }
+
+    suspend fun sendBuiltInSticker(peerId: String, sticker: DayPulseSticker): String {
+        val staged = withContext(Dispatchers.IO) {
+            GifAndStickerHelper.renderBuiltInStickerFile(appContext, sticker)
+        } ?: return "Could not render sticker"
+        return sendStagedRichMedia(peerId, staged)
     }
 
     /**

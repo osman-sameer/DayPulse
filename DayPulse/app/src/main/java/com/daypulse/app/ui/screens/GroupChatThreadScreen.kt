@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
@@ -108,12 +109,16 @@ import com.daypulse.app.data.model.FriendStatus
 import com.daypulse.app.data.model.MeshProtocol
 import com.daypulse.app.data.model.SharedLocationPayload
 import com.daypulse.app.data.model.SharedMediaPayload
+import com.daypulse.app.messaging.DayPulseSticker
+import com.daypulse.app.messaging.StagedRichMedia
 import com.daypulse.app.messaging.VoiceNoteRecorder
 import com.daypulse.app.ui.components.BuiltInImageViewerDialog
 import com.daypulse.app.ui.components.BuiltInVideoPlayerDialog
 import com.daypulse.app.ui.components.ChatWallpaperBackground
 import com.daypulse.app.ui.components.LocationMapViewerDialog
 import com.daypulse.app.ui.components.LocationShareDialog
+import com.daypulse.app.ui.components.RichMediaChatInputField
+import com.daypulse.app.ui.components.StickerPickerTray
 import com.daypulse.app.ui.theme.AmberPaused
 import com.daypulse.app.ui.theme.EmeraldCompleted
 import com.daypulse.app.ui.theme.RoseEnd
@@ -142,6 +147,8 @@ fun GroupChatThreadScreen(
     myNotes: List<NoteEntity>,
     onBack: () -> Unit,
     onSendText: (String) -> Unit,
+    onSendRichMedia: (StagedRichMedia) -> Unit = {},
+    onSendBuiltInSticker: (DayPulseSticker) -> Unit = {},
     onEditText: (messageId: String, newText: String) -> Unit = { _, _ -> },
     onForwardText: (text: String, peerIds: List<String>, groupIds: List<String>) -> Unit = { _, _, _ -> },
     onSendVoiceNote: (rawAudioFile: File, durationMs: Long) -> Unit,
@@ -180,6 +187,7 @@ fun GroupChatThreadScreen(
     var editingMessage by remember { mutableStateOf<GroupMessageEntity?>(null) }
     var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showAttachmentTray by remember { mutableStateOf(false) }
+    var showStickerTray by remember { mutableStateOf(false) }
     var showTaskPicker by remember { mutableStateOf(false) }
     var showNotePicker by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
@@ -628,6 +636,15 @@ fun GroupChatThreadScreen(
                             }
                         }
                     } else {
+                        AnimatedVisibility(visible = showStickerTray) {
+                            StickerPickerTray(
+                                onSelectSticker = { sticker ->
+                                    showStickerTray = false
+                                    onSendBuiltInSticker(sticker)
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -635,9 +652,12 @@ fun GroupChatThreadScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
-                                onClick = { showAttachmentTray = !showAttachmentTray },
+                                onClick = {
+                                    showStickerTray = false
+                                    showAttachmentTray = !showAttachmentTray
+                                },
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(42.dp)
                                     .clip(CircleShape)
                                     .background(
                                         if (showAttachmentTray) MaterialTheme.colorScheme.primaryContainer
@@ -654,18 +674,41 @@ fun GroupChatThreadScreen(
                                         .rotate(attachRotation)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            OutlinedTextField(
+                            Spacer(modifier = Modifier.width(6.dp))
+                            IconButton(
+                                onClick = {
+                                    showAttachmentTray = false
+                                    showStickerTray = !showStickerTray
+                                },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (showStickerTray) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEmotions,
+                                    contentDescription = if (showStickerTray) "Close stickers" else "Stickers & GIFs",
+                                    tint = if (showStickerTray) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            RichMediaChatInputField(
                                 value = messageInput,
                                 onValueChange = { messageInput = it },
-                                placeholder = {
-                                    Text(if (editingMessage != null) "Edit your message..." else "Message ${group.name}...")
+                                placeholder = if (editingMessage != null) "Edit your message..." else "Message ${group.name}...",
+                                onReceiveRichMedia = { staged ->
+                                    showAttachmentTray = false
+                                    showStickerTray = false
+                                    onSendRichMedia(staged)
                                 },
-                                maxLines = 4,
-                                shape = RoundedCornerShape(22.dp),
                                 modifier = Modifier.weight(1f)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             val hasText = messageInput.isNotBlank()
                             val isEditingNow = editingMessage != null
                             IconButton(
@@ -680,9 +723,11 @@ fun GroupChatThreadScreen(
                                         }
                                     } else if (hasText) {
                                         showAttachmentTray = false
+                                        showStickerTray = false
                                         onSendText(messageInput.trim())
                                         messageInput = ""
                                     } else {
+                                        showStickerTray = false
                                         requestOrStartVoiceRecording()
                                     }
                                 },

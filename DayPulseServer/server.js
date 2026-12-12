@@ -484,6 +484,115 @@ function fetchUrlText(targetUrl, maxRedirects = 4) {
   });
 }
 
+const MAX_GIF_PROXY_BYTES = 12 * 1024 * 1024;
+
+function isSafeExternalGifUrl(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    const h = u.hostname.toLowerCase();
+    if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.ts.net')) return false;
+    if (h === '::1' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80:')) return false;
+    if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) return false;
+    const m172 = h.match(/^172\.(\d+)\./);
+    if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return false;
+    const m100 = h.match(/^100\.(\d+)\./);
+    if (m100 && Number(m100[1]) >= 64 && Number(m100[1]) <= 127) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sniffImageMagic(buf) {
+  if (!buf || buf.length < 4) return null;
+  if (buf.length >= 6 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return 'image/gif';
+  if (buf.length >= 12 && buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46
+    && buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50) return 'image/webp';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  return null;
+}
+
+function extractGifFromHtml(html, baseUrl) {
+  const patterns = [
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+    /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+    /https?:\/\/media\d*\.tenor\.com\/[^"'\s<>]+\.gif/i,
+    /https?:\/\/media\d*\.giphy\.com\/media\/[^"'\s<>]+\.gif/i,
+    /https?:\/\/i\.giphy\.com\/[^"'\s<>]+\.gif/i
+  ];
+  for (const re of patterns) {
+    const m = html.match(re);
+    const raw = m ? (m[1] || m[0]) : null;
+    if (raw) {
+      try {
+        return new URL(raw.replace(/&amp;/g, '&').trim(), baseUrl).toString();
+      } catch {}
+    }
+  }
+  return null;
+}
+
+function fetchExternalGifSafe(urlStr, depth = 0, redirects = 0) {
+  return new Promise((resolve) => {
+    if (depth > 2 || redirects > 5 || !isSafeExternalGifUrl(urlStr)) return resolve(null);
+    let parsed;
+    try { parsed = new URL(urlStr); } catch { return resolve(null); }
+    const mod = parsed.protocol === 'https:' ? https : http;
+    const req = mod.get(parsed, {
+      timeout: 12000,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; DayPulse/2.20)',
+        'Accept': 'image/gif,image/webp,image/*,text/html;q=0.8'
+      }
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        let nextUrl;
+        try { nextUrl = new URL(res.headers.location, urlStr).toString(); } catch { return resolve(null); }
+        return resolve(fetchExternalGifSafe(nextUrl, depth, redirects + 1));
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        res.resume();
+        return resolve(null);
+      }
+      const ctype = String(res.headers['content-type'] || '').toLowerCase();
+      const isHtml = ctype.includes('text/html') || ctype.includes('application/xhtml');
+      const maxCap = isHtml ? 256 * 1024 : MAX_GIF_PROXY_BYTES;
+      const chunks = [];
+      let total = 0;
+      let aborted = false;
+      res.on('data', (c) => {
+        total += c.length;
+        if (total > maxCap) {
+          aborted = true;
+          res.destroy();
+          return;
+        }
+        chunks.push(c);
+      });
+      res.on('end', () => {
+        if (aborted) return resolve(null);
+        const buf = Buffer.concat(chunks);
+        if (isHtml) {
+          const nextGif = extractGifFromHtml(buf.toString('utf8'), urlStr);
+          if (!nextGif) return resolve(null);
+          return resolve(fetchExternalGifSafe(nextGif, depth + 1, 0));
+        }
+        const mime = sniffImageMagic(buf);
+        if (!mime) return resolve(null);
+        const ext = mime === 'image/gif' ? 'gif' : mime === 'image/webp' ? 'webp' : mime === 'image/png' ? 'png' : 'jpg';
+        resolve({ buffer: buf, mimeType: mime, fileName: `gif_${Date.now()}.${ext}` });
+      });
+      res.on('error', () => resolve(null));
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
+
 function expandShortMapsUrl(shortUrl) {
   return new Promise((resolve) => {
     let current = shortUrl;
@@ -1174,7 +1283,29 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 8. Place & Address Search Proxy (Photon + Nominatim + Google Maps shortlink expansion for Mobile Web App)
+    // 8. GIF & Sticker URL Resolver Proxy (downloads Tenor / Giphy / direct .gif/.webp for Mobile Web App)
+    if (req.method === 'GET' && pathname === '/api/gif-fetch') {
+      const targetUrl = String(parsedUrl.searchParams.get('url') || '').trim();
+      if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+        sendJson(res, 400, { ok: false, error: 'Invalid GIF URL' });
+        return;
+      }
+      const fetched = await fetchExternalGifSafe(targetUrl, 0);
+      if (!fetched) {
+        sendJson(res, 422, { ok: false, error: 'Could not resolve animated GIF from URL' });
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': fetched.mimeType,
+        'Content-Length': fetched.buffer.length,
+        'X-DayPulse-Filename': fetched.fileName,
+        'Cache-Control': 'no-store'
+      });
+      res.end(fetched.buffer);
+      return;
+    }
+
+    // 9. Place & Address Search Proxy (Photon + Nominatim + Google Maps shortlink expansion for Mobile Web App)
     if (req.method === 'GET' && pathname === '/api/places/search') {
       const q = String(parsedUrl.searchParams.get('q') || '').trim();
       const lat = parsedUrl.searchParams.get('lat');

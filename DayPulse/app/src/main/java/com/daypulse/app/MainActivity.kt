@@ -753,6 +753,14 @@ private fun DayPulseRoot(
                                 activeOverlay = ActiveOverlay.None
                             },
                             onSendText = { text -> viewModel.sendTextMessage(currentFriend.peerId, text) },
+                            onSendRichMedia = { staged ->
+                                viewModel.sendStagedRichMedia(currentFriend.peerId, staged) { msg ->
+                                    showQuickSnackbar(msg)
+                                }
+                            },
+                            onSendBuiltInSticker = { sticker ->
+                                viewModel.sendBuiltInSticker(currentFriend.peerId, sticker)
+                            },
                             onEditText = { msgId, newText ->
                                 viewModel.editTextMessage(currentFriend.peerId, msgId, newText) { res ->
                                     res.onFailure { err ->
@@ -988,6 +996,14 @@ private fun DayPulseRoot(
                                 activeOverlay = ActiveOverlay.None
                             },
                             onSendText = { text -> viewModel.sendGroupTextMessage(currentGroup.groupId, text) },
+                            onSendRichMedia = { staged ->
+                                viewModel.sendGroupStagedRichMedia(currentGroup.groupId, staged) { msg ->
+                                    showQuickSnackbar(msg)
+                                }
+                            },
+                            onSendBuiltInSticker = { sticker ->
+                                viewModel.sendGroupBuiltInSticker(currentGroup.groupId, sticker)
+                            },
                             onEditText = { msgId, newText ->
                                 viewModel.editGroupTextMessage(currentGroup.groupId, msgId, newText) { res ->
                                     res.onFailure { err ->

@@ -1041,11 +1041,12 @@ const PLATES = [
               </div>
             </div>
 
-            <!-- Composer -->
-            <div style="background:#fff;border-radius:999px;padding:6px 10px;display:flex;align-items:center;justify-content:space-between;border:1px solid #cbd5e1;">
+            <!-- Composer with + Attachments, 😊 Stickers, & Native Keyboard GIF Support -->
+            <div style="background:#fff;border-radius:999px;padding:6px 10px;display:flex;align-items:center;justify-content:space-between;border:1px solid #cbd5e1;gap:6px;">
               <span style="width:22px;height:22px;border-radius:99px;background:#3B5BDB;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;">+</span>
-              <span style="font-size:10.5px;color:#94a3b8;flex:1;margin:0 8px;">Message Maya...</span>
-              <span style="font-size:13px;background:#eef2ff;padding:3px 7px;border-radius:99px;">🎤 Hold</span>
+              <span style="width:22px;height:22px;border-radius:99px;background:#eef2ff;display:flex;align-items:center;justify-content:center;font-size:12px;">😊</span>
+              <span style="font-size:10px;color:#94a3b8;flex:1;">Message, GIF, or sticker...</span>
+              <span style="font-size:12px;background:#eef2ff;padding:3px 7px;border-radius:99px;">🎤 Hold</span>
             </div>
           </div>
         </div>
@@ -1054,7 +1055,7 @@ const PLATES = [
       <div class="callouts">
         <div class="callout"><div class="num">1</div><div><h4>In-Chat Header: Calls, Reminder Bell, VIP Star &amp; Menu (⋮)</h4><p>Launch <strong>Video</strong> or <strong>Voice</strong> calls, tap the <strong>🔔 Reminder Bell</strong> to schedule a friend reminder, or tap the <strong>★ VIP Star</strong> to manage VIP Partner auto-sync right inside the thread. The <strong>⋮</strong> menu holds <strong>Encryption &amp; Safety Code</strong>, <strong>VIP Chat Wallpaper</strong>, and <strong>Clear Chat</strong>.</p></div></div>
         <div class="callout"><div class="num amber">2</div><div><h4>VIP Auto-Add Tasks & Reminders</h4><p>Regular friends get an <em>Accept to Calendar</em> button on shared tasks/reminders. Mutual <strong>VIP Friends</strong> bypass acceptance so shared reminders schedule automatically!</p></div></div>
-        <div class="callout"><div class="num teal">3</div><div><h4>Clear ↗ Sent / ↙ Received Media &amp; Rich Popups</h4><p>Every shared photo, video, GIF, PDF, note, task, and reminder displays a clear <strong>↗ Sent</strong> or <strong>↙ Received</strong> tag, and incoming notifications show sender avatar, type badge, short preview, and expandable photo thumbnails.</p></div></div>
+        <div class="callout"><div class="num teal">3</div><div><h4>Animated GIFs, Stickers &amp; Rich Media</h4><p>Native keyboard <strong>GIFs &amp; Stickers</strong> (Gboard, Samsung Keyboard, SwiftKey) plus pasted Tenor/Giphy links and the built-in <strong>😊 24-Sticker Tray</strong> play animated inline on both Android &amp; Web App with clear <strong>↗ Sent / ↙ Received</strong> tags.</p></div></div>
         <div class="callout"><div class="num violet">4</div><div><h4>Press-and-Hold Voice Notes</h4><p>Hold the <strong>🎤</strong> button to record AAC voice messages (slide left to cancel), release to send encrypted, and play inline with progress scrubbing.</p></div></div>
         <div class="callout"><div class="num rose">5</div><div><h4>Simplified "+" Menu, Copy/Paste, Forward &amp; 5-Min Edit</h4><p>One clean <strong>+</strong> button opens all attachment types. Tap or long-press any text message (1-on-1 or Group) to <strong>Copy</strong> to clipboard, <strong>Forward</strong> to one or more contacts/groups, or <strong>Edit</strong> your own messages within 5 minutes.</p></div></div>
       </div>

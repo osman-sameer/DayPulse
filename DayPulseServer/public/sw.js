@@ -4,7 +4,7 @@
  * Repository: https://github.com/osman-sameer/DayPulse
  */
 
-const CACHE_NAME = 'daypulse-pwa-v7';
+const CACHE_NAME = 'daypulse-pwa-v8';
 const SHELL_URLS = [
   '/app',
   '/manifest.webmanifest',

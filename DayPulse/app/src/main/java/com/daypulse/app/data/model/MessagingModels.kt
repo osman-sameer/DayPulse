@@ -145,6 +145,18 @@ data class SharedMediaPayload(
     val isGif: Boolean
         get() = mimeType.equals("image/gif", ignoreCase = true) ||
             fileName.endsWith(".gif", ignoreCase = true)
+
+    val isWebp: Boolean
+        get() = mimeType.equals("image/webp", ignoreCase = true) ||
+            fileName.endsWith(".webp", ignoreCase = true)
+
+    val isAnimatedCapable: Boolean
+        get() = isGif || isWebp
+
+    val isSticker: Boolean
+        get() = caption.equals("STICKER", ignoreCase = true) ||
+            fileName.startsWith("sticker_", ignoreCase = true) ||
+            isWebp
 }
 
 data class CallSignalPayload(

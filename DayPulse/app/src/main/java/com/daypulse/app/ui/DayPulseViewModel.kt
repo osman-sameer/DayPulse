@@ -38,10 +38,12 @@ import com.daypulse.app.data.repository.UserPreferencesRepository
 import com.daypulse.app.domain.CalendarDayIndicator
 import com.daypulse.app.domain.TaskOccurrence
 import com.daypulse.app.messaging.CloudDirectoryUser
+import com.daypulse.app.messaging.DayPulseSticker
 import com.daypulse.app.messaging.ForegroundChatPopup
 import com.daypulse.app.messaging.LocalMessagingManager
 import com.daypulse.app.messaging.MeshRuntimeStatus
 import com.daypulse.app.messaging.NearbyMessagingService
+import com.daypulse.app.messaging.StagedRichMedia
 import com.daypulse.app.reminder.TaskReminderScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -649,6 +651,18 @@ class DayPulseViewModel(
         }
     }
 
+    fun sendStagedRichMedia(peerId: String, staged: StagedRichMedia, onDone: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            onDone(messagingManager.sendStagedRichMedia(peerId, staged))
+        }
+    }
+
+    fun sendBuiltInSticker(peerId: String, sticker: DayPulseSticker, onDone: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            onDone(messagingManager.sendBuiltInSticker(peerId, sticker))
+        }
+    }
+
     fun sendVoiceNote(peerId: String, rawAudioFile: File, durationMs: Long, onDone: (String) -> Unit = {}) {
         viewModelScope.launch {
             val status = messagingManager.sendVoiceNote(peerId, rawAudioFile, durationMs)
@@ -802,6 +816,18 @@ class DayPulseViewModel(
     fun sendGroupMediaAttachment(groupId: String, uri: Uri, onDone: (String) -> Unit = {}) {
         viewModelScope.launch {
             onDone(messagingManager.sendGroupMediaAttachment(groupId, uri))
+        }
+    }
+
+    fun sendGroupStagedRichMedia(groupId: String, staged: StagedRichMedia, onDone: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            onDone(messagingManager.sendGroupStagedRichMedia(groupId, staged))
+        }
+    }
+
+    fun sendGroupBuiltInSticker(groupId: String, sticker: DayPulseSticker, onDone: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            onDone(messagingManager.sendGroupBuiltInSticker(groupId, sticker))
         }
     }
 

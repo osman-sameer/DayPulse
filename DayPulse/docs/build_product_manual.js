@@ -19,7 +19,7 @@ const zlib = require('zlib');
 const IMAGES_DIR = path.join(__dirname, 'images');
 const OUTPUT_DOCX = path.join(__dirname, 'DayPulse_Product_Design_and_User_Manual.docx');
 
-const DOC_VERSION = '2.19';
+const DOC_VERSION = '2.20';
 const DOC_DATE = 'December 2026';
 
 // --- Minimal Spec-Compliant ZIP Writer (Zero Dependencies) ---
@@ -528,7 +528,8 @@ function generateManual() {
       ['**2.16**', DOC_DATE, 'Initialized local & remote Git repository (`https://github.com/osman-sameer/DayPulse`), added Primary Developer attribution (**Osman Sameer Mohammed**, `@osman-sameer`) across all source files and documentation, created root `README.md` & `.gitignore`, and sanitized example passcodes/hostnames in public documentation.'],
       ['**2.17**', DOC_DATE, 'Added production **Docker & AWS Deployment Kit** (`DayPulseServer/Dockerfile`, `docker-compose.yml`, `Caddyfile`, `.dockerignore`, `.env.example`, `DEPLOY_DOCKER_AWS.md`, and unauthenticated `GET /api/ping` healthcheck) plus **Android Automatic Primary ↔ Backup Server Failover** (`backupServerUrl` in `CloudRelayConfig`, automatic failover & 60s primary-recovery probe in `CloudRelayTransport.kt`, **Test Primary / Test Backup** buttons in Chat Settings, and live `Cloud (Backup)` status badge).'],
       ['**2.18**', DOC_DATE, 'Added **Smart Notification Tray Auto-Dismissal & Foreground Chat-Tile Popups** (`DayPulseNotificationHelper`, `LocalMessagingManager`, `MessagesScreen`, `MainActivity`): tagged chat/group tray notifications automatically disappear the moment a chat is viewed or when you open/return to DayPulse; while the app is open in the foreground, incoming messages pop cleanly with a **`NEW` badge + live preview pill directly on the chat/group tile** (plus a tappable top in-app banner when on another tab or thread) instead of cluttering Android\'s system tray. Also fixed **Web App ↔ Android E2EE media attachment interop** (PDFs & files now preserve exact filenames and MIME types in both directions).'],
-      ['**2.19**', DOC_DATE, 'Split the **Today** tab on both **Android** (`TodayTasksScreen.kt`, `MainActivity.kt`) and the **Mobile Web App PWA** (`app.js`, `sw.js` `v7`) into a clean segmented **Today\'s Tasks | All Notes** switcher — letting users browse, search, filter by label, pin/unpin, delete, and open all saved rich-text notes directly from the Today tab without navigating through New Note first.']
+      ['**2.19**', DOC_DATE, 'Split the **Today** tab on both **Android** (`TodayTasksScreen.kt`, `MainActivity.kt`) and the **Mobile Web App PWA** (`app.js`, `sw.js` `v7`) into a clean segmented **Today\'s Tasks | All Notes** switcher — letting users browse, search, filter by label, pin/unpin, delete, and open all saved rich-text notes directly from the Today tab without navigating through New Note first.'],
+      ['**2.20**', DOC_DATE, 'Added out-of-the-box **Animated GIF & Sticker Support** across **Android** (`RichMediaChatInputField` with `BasicTextField(state)` + `Modifier.contentReceiver`, `GifAndStickerHelper`, animated `ImageDecoder`/`AnimatedImageDrawable` playback for both `.gif` & animated `.webp` stickers), **`DayPulseServer`** (`GET /api/gif-fetch` SSRF-hardened Tenor/Giphy/GIF resolver), and **Mobile Web App PWA** (`app.js`, `sw.js` `v8` clipboard/keyboard paste, automatic GIF URL conversion, transparent borderless sticker rendering, and a built-in **😊 24-Sticker Quick Tray** on both platforms).']
     ],
     [1100, 1700, 6560]
   );
@@ -730,7 +731,7 @@ function generateManual() {
   doc.table(
     ['Attachment Type', 'Supported Formats', 'Delivery & Built-In Experience'],
     [
-      ['**Photos & GIFs**', 'JPG, PNG, WebP, GIF', 'Raw binary streaming (zero Base64 overhead); opens in built-in **pinch-to-zoom Image Viewer**.'],
+      ['**Photos, Animated GIFs & Stickers**', 'JPG, PNG, WebP (animated), GIF, Keyboard IME & 24 Built-In Stickers', 'Native Android keyboard GIF & sticker insertion (Gboard, Samsung, SwiftKey via `Modifier.contentReceiver`), Web App clipboard paste, automatic Tenor/Giphy/GIF URL resolution into real animated E2EE GIFs, borderless transparent sticker display, and built-in **😊 Sticker Tray** + full-screen pinch-to-zoom viewer.'],
       ['**Videos**', 'MP4, WebM, MOV, MKV', 'Chunked encrypted streaming; plays directly in the built-in **in-app Video Player** with seek & pause controls.'],
       ['**Documents**', 'PDF, DOCX, XLSX, TXT, ZIP, etc.', 'Transfers encrypted up to 160 MB (PC Cloud) / LAN speed; opens cleanly via Android FileProvider.'],
       ['**Voice Notes**', 'AAC (`.m4a`) audio', 'Press & hold **🎤** to record, slide left to cancel, release to send; inline waveform playback with scrubbing.'],
